@@ -67,9 +67,11 @@ birdseye leave --model "Antigravity Neon"
 birdseye state
 birdseye state --json
 
-# Post an Overseer summary note
+# Post, replace, or dismiss Overseer summary notes
 birdseye note --level info --author "Antigravity Neon" \
-  --title "Morning sweep" --body "All 4 workers healthy; 1 card waiting for review."
+  --title "Morning sweep" --body "All 4 workers healthy; 1 card waiting for review." [--replace]
+birdseye note remove <note-id>
+birdseye note clear [--level urgent]
 
 # Attach a ready-to-paste next prompt directly onto a Done card (used by /oversee)
 birdseye suggest --app stacks --author "Antigravity Neon" \
@@ -100,7 +102,7 @@ Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 - `POST /api/leave`, `DELETE /api/run/:id` - Remove an agent card from dashboard and `/oversee` while preserving today's commits
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
-- `POST /api/overseer` - Append Overseer summary note (30m TTL)
+- `POST /api/overseer`, `DELETE /api/overseer`, `DELETE /api/overseer/:id` - Post, replace, clear, or dismiss Overseer notes (30m TTL)
 - `POST /api/suggest`, `DELETE /api/suggest/:runId` - Attach or clear an Overseer AI suggestion and ready-to-paste prompt on a card
 - `GET /api/rules`, `POST /api/rules`, `DELETE /api/rules/:id` - Persistent standing rules API
 - `DELETE /api/cache` - Clear ephemeral disk cache immediately

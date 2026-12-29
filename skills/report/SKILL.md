@@ -133,6 +133,8 @@ If the user invokes `/unreport` or asks you to remove yourself from Birdseye (fo
 1. Immediately run `birdseye leave --model "<your model>"` (plus `--run "<id>"` if you used a custom run ID). This removes your card from the dashboard and `/oversee` while preserving today's commit count.
 2. Stop calling `birdseye report` for the rest of the conversation unless the user explicitly invokes `/report` again.
 
+If you resolve a specific Overseer summary or `URGENT` note that was tracking your task (check note IDs via `birdseye state --json`), you may also remove that resolved note cleanly with `birdseye note remove <note-id>`.
+
 ## 5. Fail-Open Guarantee
 
 `birdseye report` is strictly one-way and fail-open (1500ms timeout, exits `0` when the dashboard is offline). Never delay, abort, or fail the user's actual engineering task because of Birdseye.

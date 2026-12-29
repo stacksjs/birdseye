@@ -70,16 +70,29 @@ birdseye rules remove <rule-id>
   2. All relevant standing rules from `birdseye rules list`.
   3. The exact target directory, concrete task scope, and required verification steps (typecheck, lint, tests, git log identity check).
 
-## 4. Post Concise Board Summaries
+## 4. Post Concise Board Summaries and Dismiss Resolved Notes
 
-After a meaningful sweep, triage, or priority dispatch, post a short 1 to 2 sentence summary note so it renders live in the Birdseye **Overseer Summary** panel:
+After a meaningful sweep, triage, or priority dispatch, keep the Birdseye **Overseer Summary** sidebar crisp and noise-free:
+
+- **Remove resolved or stale urgent/summary notes immediately** so completed items do not linger for 30 minutes:
+
+```bash
+# Dismiss one specific resolved note by ID (read note IDs from `birdseye state --json`)
+birdseye note remove <note-id>
+
+# Clear all resolved notes of a given level (for example all resolved urgent notes)
+birdseye note clear --level urgent
+```
+
+- **Post or replace your fleet sweep summary**: pass `--replace` whenever your new summary supersedes all older sweep notes, or omit `--replace` to keep a separate active urgent alert alongside it:
 
 ```bash
 birdseye note \
   --level <info|warn|urgent|done> \
   --author "<your model label>" \
   --title "<short title>" \
-  --body "<1-2 sentence summary>"
+  --body "<1-2 sentence summary>" \
+  [--replace]
 ```
 
 Never use em-dashes or separator en-dashes in notes, rules, or drafted prompts.
