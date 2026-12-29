@@ -13,6 +13,7 @@ const uiConfig: StxOptions = {
   defaultTitle: 'Birdseye - Realtime AI Agent Wallboard',
   ssr: true,
   cache: false,
+  componentRenderCacheBytes: 0,
   strict: true,
   skipDefaultSeoTags: true,
   router: {

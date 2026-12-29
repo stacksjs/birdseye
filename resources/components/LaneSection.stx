@@ -9,7 +9,7 @@
   </div>
 
   <div class="{{ gridClass }}">
-    <div :for="run in {{ runsExpr }}" :key="run.id">
+    <div class="h-full" :for="run in {{ runsExpr }}" :key="run.id">
       <AgentCard />
     </div>
   </div>
