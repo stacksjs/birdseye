@@ -5,6 +5,7 @@ import {
   computeRunKey,
   ensureDir,
   getCacheDir,
+  getCommitsLedgerFile,
   getEventsFile,
   getOverseerFile,
   getRunsDir,
@@ -19,8 +20,10 @@ import type {
   BaseLane,
   BirdseyeState,
   CacheStats,
+  DailyCommitsLedger,
   DisplayLane,
   IngestEvent,
+  LeavePayload,
   OverseerLevel,
   OverseerNote,
   OverseerNotePayload,
@@ -149,6 +152,48 @@ function readRunById(id: string): AgentRun | null {
 
 function makeId(prefix: string, now: number): string {
   return `${prefix}-${now}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function localDateKey(now = Date.now()): string {
+  const date = new Date(now)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function readDailyCommitsLedger(now = Date.now()): DailyCommitsLedger {
+  const today = localDateKey(now)
+  const filePath = getCommitsLedgerFile()
+  if (!existsSync(filePath))
+    return { date: today, repos: {} }
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<DailyCommitsLedger>
+    if (parsed && parsed.date === today && parsed.repos && typeof parsed.repos === 'object') {
+      const repos: Record<string, number> = {}
+      for (const [key, val] of Object.entries(parsed.repos)) {
+        if (typeof val === 'number' && Number.isFinite(val) && val > 0)
+          repos[key] = Math.floor(val)
+      }
+      return { date: today, repos }
+    }
+  }
+  catch {
+    // Ignore corrupt ledger
+  }
+  return { date: today, repos: {} }
+}
+
+export function recordRepoCommitsToday(repoKey: string, commitsToday: number, now = Date.now()): void {
+  const safeCount = Number.isFinite(commitsToday) && commitsToday > 0 ? Math.floor(commitsToday) : 0
+  if (!repoKey || safeCount <= 0)
+    return
+  const ledger = readDailyCommitsLedger(now)
+  const prev = ledger.repos[repoKey] ?? 0
+  if (safeCount <= prev && existsSync(getCommitsLedgerFile()))
+    return
+  ledger.repos[repoKey] = Math.max(prev, safeCount)
+  atomicWriteFile(getCommitsLedgerFile(), JSON.stringify(ledger, null, 2))
 }
 
 export function readRuns(): AgentRun[] {
@@ -357,6 +402,7 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
 
   ensureDir(getRunsDir())
   atomicWriteFile(join(getRunsDir(), `${id}.json`), JSON.stringify(run, null, 2))
+  recordRepoCommitsToday(run.dir || run.app, run.commitsToday, now)
 
   let summary: string
   if (mode === 'question') {
@@ -456,6 +502,91 @@ export function clearSuggestion(runId: string, now = Date.now()): AgentRun | nul
   return updated
 }
 
+function removeThrottleEntry(runId: string): void {
+  const throttleFile = getThrottleFile()
+  if (!existsSync(throttleFile))
+    return
+  try {
+    const parsed = JSON.parse(readFileSync(throttleFile, 'utf8')) as ThrottleMap
+    if (parsed && runId in parsed) {
+      delete parsed[runId]
+      atomicWriteFile(throttleFile, JSON.stringify(parsed, null, 2))
+    }
+  }
+  catch {
+    // Ignore throttle file cleanup error
+  }
+}
+
+export function removeRun(
+  payload: LeavePayload,
+  now = Date.now(),
+): { removed: AgentRun | null, event: IngestEvent | null } {
+  const runs = readRuns()
+  const normalizedDir = payload.dir?.trim() ? shortenHomePath(payload.dir.trim()) : undefined
+  const normalizedModel = payload.model?.trim()
+  const normalizedApp = payload.app?.trim()
+
+  let target: AgentRun | null = null
+  if (payload.runId?.trim()) {
+    target = readRunById(payload.runId.trim())
+  }
+  if (!target && normalizedApp && normalizedDir && normalizedModel) {
+    target = readRunById(computeRunKey(normalizedApp, normalizedDir, normalizedModel))
+  }
+  if (!target && normalizedDir) {
+    const dirMatches = runs.filter(r => r.dir === normalizedDir)
+    if (normalizedModel)
+      target = dirMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? dirMatches[0] ?? null
+    else
+      target = dirMatches[0] ?? null
+  }
+  if (!target && normalizedApp) {
+    const appMatches = runs.filter(r => r.app.toLowerCase() === normalizedApp.toLowerCase())
+    if (normalizedModel)
+      target = appMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? appMatches[0] ?? null
+    else
+      target = appMatches[0] ?? null
+  }
+
+  // Always preserve today's commit count in the daily ledger before deleting the run card
+  const repoKey = target?.dir || target?.app || normalizedDir || normalizedApp || ''
+  const commitsToPreserve = Math.max(
+    target?.commitsToday ?? 0,
+    typeof payload.commitsToday === 'number' && Number.isFinite(payload.commitsToday) ? Math.floor(payload.commitsToday) : 0,
+  )
+  if (repoKey && commitsToPreserve > 0)
+    recordRepoCommitsToday(repoKey, commitsToPreserve, now)
+
+  if (!target)
+    return { removed: null, event: null }
+
+  const runFile = join(getRunsDir(), `${sanitizeSlug(target.id)}.json`)
+  try {
+    if (existsSync(runFile))
+      unlinkSync(runFile)
+  }
+  catch {
+    // Already removed
+  }
+  removeThrottleEntry(target.id)
+
+  const event: IngestEvent = {
+    id: makeId('leave', now),
+    ts: now,
+    lane: 'bg',
+    mode: 'done',
+    app: target.app,
+    model: target.model,
+    summary: commitsToPreserve > 0
+      ? `Removed from Birdseye (${commitsToPreserve} commit${commitsToPreserve === 1 ? '' : 's'} preserved)`
+      : 'Removed from Birdseye',
+  }
+  appendEvent(event)
+
+  return { removed: target, event }
+}
+
 export function pruneExpiredCache(now = Date.now()): PruneResult {
   const ttlMs = getTtlMs()
   let prunedRuns = 0
@@ -532,6 +663,19 @@ export function pruneExpiredCache(now = Date.now()): PruneResult {
     }
   }
 
+  // Reset commits-today ledger only if it belongs to a previous calendar day
+  const ledgerFile = getCommitsLedgerFile()
+  if (existsSync(ledgerFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(ledgerFile, 'utf8')) as Partial<DailyCommitsLedger>
+      if (!parsed || parsed.date !== localDateKey(now))
+        unlinkSync(ledgerFile)
+    }
+    catch {
+      // Ignore corrupt ledger cleanup
+    }
+  }
+
   const changed = prunedRuns > 0 || prunedEvents > 0 || prunedNotes > 0
   if (changed) {
     lastPrunedAt = now
@@ -581,6 +725,11 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   let done = 0
   let suggestionsReady = 0
   const commitsByRepo = new Map<string, number>()
+
+  // Seed with today's persisted daily commit ledger so leaving/pruning never drops commit counts
+  const dailyLedger = readDailyCommitsLedger(now)
+  for (const [repoKey, count] of Object.entries(dailyLedger.repos))
+    commitsByRepo.set(repoKey, count)
 
   for (const run of runs) {
     if (run.lane === 'done')

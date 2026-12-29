@@ -11,6 +11,7 @@ import {
   clearSuggestion,
   getBirdseyeState,
   pruneExpiredCache,
+  removeRun,
 } from './cache'
 import { getPort } from './paths'
 import { addRule, ensureRulesSeeded, listRules, normalizeRuleCategory, removeRule } from './rules'
@@ -18,6 +19,7 @@ import { SseHub } from './sse'
 import type {
   BirdseyeState,
   CreateRulePayload,
+  LeavePayload,
   OverseerNotePayload,
   PruneResult,
   ReportPayload,
@@ -252,6 +254,41 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const nextState = getCurrentState()
         sseHub.broadcast('state', nextState)
         return jsonResponse({ ok: true, run: cleared })
+      }
+
+      if (method === 'POST' && pathname === '/api/leave') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON leave payload' }, 400)
+
+        const { removed, event } = removeRun(body as LeavePayload)
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({
+          ok: true,
+          removed,
+          event,
+          totals: nextState.totals,
+        })
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/run/')) {
+        const runId = decodeURIComponent(pathname.slice('/api/run/'.length)).trim()
+        if (!runId)
+          return jsonResponse({ ok: false, error: 'Run ID is required' }, 400)
+
+        const { removed, event } = removeRun({ runId })
+        if (!removed)
+          return jsonResponse({ ok: false, error: `Agent run not found: ${runId}` }, 404)
+
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({
+          ok: true,
+          removed,
+          event,
+          totals: nextState.totals,
+        })
       }
 
       if (method === 'GET' && pathname === '/api/rules') {

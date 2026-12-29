@@ -144,6 +144,19 @@ export interface SuggestPayload {
   author?: string
 }
 
+export interface LeavePayload {
+  runId?: string
+  app?: string
+  dir?: string
+  model?: string
+  commitsToday?: number
+}
+
+export interface DailyCommitsLedger {
+  date: string
+  repos: Record<string, number>
+}
+
 export interface CreateRulePayload {
   text: string
   category?: RuleCategory

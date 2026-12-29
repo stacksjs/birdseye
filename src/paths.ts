@@ -29,6 +29,10 @@ export function getThrottleFile(): string {
   return join(getCacheDir(), 'throttle.json')
 }
 
+export function getCommitsLedgerFile(): string {
+  return join(getCacheDir(), 'commits-today.json')
+}
+
 export function getServerLogFile(): string {
   return join(getCacheDir(), 'server.log')
 }
