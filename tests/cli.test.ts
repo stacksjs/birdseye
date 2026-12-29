@@ -617,6 +617,11 @@ describe('Skills installer and LaunchAgent helper', () => {
     const second = installSkillsAndBinary({ homeDir: fakeHome, projectRoot: fakeProject })
     expect(second.binary.action).toBe('unchanged')
     expect(second.skills.every(item => item.action === 'unchanged')).toBe(true)
+
+    // Real repository /oversee skill documents /oversee suggest and birdseye suggest
+    const overseeSkill = readFileSync(join(process.cwd(), 'skills', 'oversee', 'SKILL.md'), 'utf8')
+    expect(overseeSkill).toContain('/oversee suggest')
+    expect(overseeSkill).toContain('birdseye suggest')
   })
 
   it('builds, installs, checks, and removes LaunchAgent plist cleanly', () => {

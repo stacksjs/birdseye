@@ -73,7 +73,7 @@ birdseye note --level info --author "Antigravity Neon" \
 birdseye note remove <note-id>
 birdseye note clear [--level urgent]
 
-# Attach a ready-to-paste next prompt directly onto a Done card (used by /oversee)
+# Attach a ready-to-paste next prompt directly onto a Done card (used by /oversee suggest)
 birdseye suggest --app stacks --author "Antigravity Neon" \
   --summary "Harden core/events type definitions" \
   --prompt - <<'EOF'
