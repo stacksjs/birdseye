@@ -1,0 +1,28 @@
+{
+  "name": "@stacksjs/birdseye",
+  "version": "0.1.0",
+  "description": "Lightweight realtime dashboard and CLI for monitoring parallel AI coding agents across Antigravity, Claude Code, and Codex via opt-in /report and /oversee skills.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "birdseye": "./src/cli.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/cli.ts serve",
+    "serve": "bun run src/cli.ts serve",
+    "test": "bun test",
+    "typecheck": "bun x --bun tsc --noEmit",
+    "lint": "bunx --bun pickier .",
+    "lint:fix": "bunx --bun pickier . --fix",
+    "install-skills": "bun run src/cli.ts install-skills"
+  },
+  "dependencies": {
+    "@stacksjs/stx": "^0.2.1088",
+    "@stacksjs/ts-css": "^0.3.35",
+    "bun-plugin-stx": "^0.2.1088"
+  },
+  "devDependencies": {
+    "@iconify-json/hugeicons": "^1.2.37",
+    "better-dx": "^0.2.47"
+  }
+}
