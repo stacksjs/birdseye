@@ -89,7 +89,7 @@ export function installSkillsAndBinary(options: InstallOptions = {}): InstallSki
   const binLink = join(home, '.local', 'bin', 'birdseye')
   const binary = ensureSymlink(cliTarget, binLink)
 
-  const skillNames = ['report', 'oversee'] as const
+  const skillNames = ['report', 'oversee', 'unreport'] as const
   const skillRoots = [
     join(home, '.gemini', 'config', 'skills'),
     join(home, '.claude', 'skills'),

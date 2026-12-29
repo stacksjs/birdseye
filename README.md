@@ -27,9 +27,9 @@ bun run src/cli.ts install-skills
 `install-skills` creates symlinks for:
 
 - `~/.local/bin/birdseye` -> `./src/cli.ts`
-- `~/.gemini/config/skills/{report,oversee}` (Antigravity)
-- `~/.claude/skills/{report,oversee}` (Claude Code)
-- `~/.codex/skills/{report,oversee}` (Codex CLI)
+- `~/.gemini/config/skills/{report,oversee,unreport}` (Antigravity)
+- `~/.claude/skills/{report,oversee,unreport}` (Claude Code)
+- `~/.codex/skills/{report,oversee,unreport}` (Codex CLI)
 
 Ensure `~/.local/bin` is on your `PATH`.
 
@@ -59,6 +59,9 @@ birdseye serve [--port 4199]
 # Send one-way agent report (15s throttle, auto-bypasses on lane/mode switch, question, done, or --force)
 birdseye report --lane active --mode coding --detail "router/middleware" \
   --model "Antigravity Neon" --origin chris --done "Wired routes" --next "Run tests"
+
+# Remove this agent card from Birdseye & /oversee while preserving today's commit count (used by /unreport)
+birdseye leave --model "Antigravity Neon"
 
 # Pull live fleet snapshot (used by /oversee)
 birdseye state
@@ -94,6 +97,7 @@ Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 
 - `GET /` - STX wallboard UI hydrated with SSR state and live SSE stream
 - `POST /api/report` - One-way agent report ingest
+- `POST /api/leave`, `DELETE /api/run/:id` - Remove an agent card from dashboard and `/oversee` while preserving today's commits
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
 - `POST /api/overseer` - Append Overseer summary note (30m TTL)

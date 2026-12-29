@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { clearDiskCache, isDisplayLane, isWorkMode } from './cache'
+import { clearDiskCache, isDisplayLane, isWorkMode, removeRun } from './cache'
 import { inspectGitWorkspace } from './git'
 import {
   atomicWriteFile,
@@ -25,6 +25,7 @@ import type {
   AgentRun,
   BirdseyeState,
   DisplayLane,
+  LeavePayload,
   OverseerLevel,
   ReportPayload,
   TaskOrigin,
@@ -246,6 +247,7 @@ Usage:
                   [--blocking "<question>"] [--model "<model>"] [--origin chris|self]
                   [--origin-label "<label>"] [--app "<name>"] [--dir "<path>"]
                   [--run "<id>"] [--throttle 15] [--force]
+  birdseye leave [--run "<id>"] [--app "<name>"] [--dir "<path>"] [--model "<model>"] [--port 4199]
   birdseye state [--json] [--port 4199]
   birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"]
   birdseye suggest [--run "<id>" | --app "<name>"] --summary "<short summary>" --prompt "<prompt or ->" [--prompt-file "<path>"] [--author "<name>"]
@@ -372,6 +374,56 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
     process.stderr.write(`birdseye: server not running on 127.0.0.1:${port} (skipped)\n`)
     return 0
   }
+}
+
+async function handleLeave(flags: Record<string, string | boolean>): Promise<number> {
+  const port = portFlag(flags)
+  const rawDir = stringFlag(flags, 'dir')
+  const inspectDir = rawDir ? resolve(rawDir.replace(/^~(?=\/|$)/, process.env.HOME || '')) : process.cwd()
+  const gitInfo = inspectGitWorkspace(inspectDir)
+
+  const runId = stringFlag(flags, 'run', 'id')?.trim()
+  const app = stringFlag(flags, 'app')?.trim() || gitInfo.app
+  const dir = rawDir ? shortenHomePath(inspectDir) : gitInfo.dir
+  const model = stringFlag(flags, 'model')?.trim()
+
+  const payload: LeavePayload = {
+    ...(runId ? { runId: sanitizeSlug(runId) } : {}),
+    app,
+    dir,
+    ...(model ? { model } : {}),
+    commitsToday: gitInfo.commitsToday,
+  }
+
+  try {
+    const res = await fetchJson(
+      `${baseUrl(port)}/api/leave`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      REPORT_TIMEOUT_MS,
+    )
+    if (res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as { removed?: AgentRun | null, totals?: { commitsToday: number } }
+      if (data.removed)
+        writeOut(`Removed ${data.removed.app} (${data.removed.id}) from Birdseye (commits today preserved: ${data.totals?.commitsToday ?? gitInfo.commitsToday}).`)
+      else
+        writeOut(`No active Birdseye card found for ${app} (commits today preserved: ${data.totals?.commitsToday ?? gitInfo.commitsToday}).`)
+      return 0
+    }
+  }
+  catch {
+    // Fall back to local removal so the card is still removed and commits are preserved even if server is offline
+  }
+
+  const local = removeRun(payload)
+  if (local.removed)
+    writeOut(`Removed ${local.removed.app} (${local.removed.id}) from Birdseye locally (commits preserved).`)
+  else
+    writeOut(`No active Birdseye card found for ${app} (commits preserved).`)
+  return 0
 }
 
 async function handleState(flags: Record<string, string | boolean>): Promise<number> {
@@ -660,6 +712,10 @@ export async function runCli(argv: string[]): Promise<number> {
       return handleServe(flags)
     case 'report':
       return handleReport(flags)
+    case 'leave':
+    case 'unreport':
+    case 'remove':
+      return handleLeave(flags)
     case 'state':
       return handleState(flags)
     case 'note':

@@ -126,6 +126,13 @@ birdseye report \
   --next "Waiting for next prompt"
 ```
 
-## 4. Fail-Open Guarantee
+## 4. Removing Yourself from Birdseye (`/unreport` or User Request)
+
+If the user invokes `/unreport` or asks you to remove yourself from Birdseye (for example "remove yourself from birdseye", "leave birdseye", or "stop reporting"):
+
+1. Immediately run `birdseye leave --model "<your model>"` (plus `--run "<id>"` if you used a custom run ID). This removes your card from the dashboard and `/oversee` while preserving today's commit count.
+2. Stop calling `birdseye report` for the rest of the conversation unless the user explicitly invokes `/report` again.
+
+## 5. Fail-Open Guarantee
 
 `birdseye report` is strictly one-way and fail-open (1500ms timeout, exits `0` when the dashboard is offline). Never delay, abort, or fail the user's actual engineering task because of Birdseye.
