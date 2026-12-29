@@ -628,6 +628,7 @@ describe('Skills installer and LaunchAgent helper', () => {
     expect(reportSkill).toContain('CLI Mode')
     expect(reportSkill).toContain('birdseye leave')
     expect(reportSkill).toContain('MANDATORY FIRST ACTION')
+    expect(reportSkill).toContain('SESSION-LONG ACTIVATION')
   })
 
   it('builds, installs, checks, and removes LaunchAgent plist cleanly', () => {

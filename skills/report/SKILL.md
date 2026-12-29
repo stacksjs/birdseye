@@ -12,7 +12,9 @@ You have been opted into live one-way reporting to the local **Birdseye** Focus 
 
 If the user did **not** invoke `/report` in this conversation, do not run `birdseye report` at all.
 
-> **MANDATORY FIRST ACTION ON EVERY USER TURN**: As your **VERY FIRST tool call** whenever the user sends a prompt (BEFORE reading files, running git commands, or writing a plan), immediately run `birdseye report --mode coding --force --detail "starting turn" ...` so your card immediately moves out of `Done` into **`Active`** (within 1 second) and clears any old Overseer suggestion!
+> **SESSION-LONG ACTIVATION (STICKY STATUS)**: Once the user invokes `/report` ONCE in this conversation (even as a standalone message before their actual task prompt), Birdseye reporting is **ACTIVATED for the ENTIRE conversation** across Turn 2, Turn 3, and every subsequent prompt, even when the user does NOT type `/report` again. It stays active until the user explicitly invokes `/unreport` or asks to stop reporting.
+>
+> **MANDATORY FIRST ACTION ON EVERY USER TURN**: As your **VERY FIRST tool call** on EVERY subsequent user prompt in this activated session (BEFORE reading files, running git commands, or writing a plan), immediately run `birdseye report --mode coding --force --detail "starting turn" ...` so your card moves into **`Active`** within 1 second and clears any old Overseer suggestion!
 
 ## 1. How the 4 Live Board Categories Work
 
@@ -50,9 +52,10 @@ Never use em-dashes or separator en-dashes in report copy; use regular hyphens (
 
 Follow every lifecycle transition bar-for-bar:
 
-### A. Start of Turn (`Active` - VERY FIRST Tool Call!)
+### A. Activation & Start of Every Turn (`Active` - VERY FIRST Tool Call!)
 
-On EVERY new user message (before reading any files, inspecting git, or building a step checklist), immediately run `birdseye report --force` so your card moves out of `Done` into **Active** right away:
+- **If the user sends `/report` alone (with no task yet)**: immediately register the activated session on Birdseye with `--force` (`birdseye report --lane <lane> --mode done --force --detail "Activated - ready for prompt" --model "<model>" --origin <chris|self> --done "Birdseye reporting activated for this session" --next "Waiting for your prompt"`) and reply in one line confirming reporting is now active for every turn in this chat.
+- **On EVERY user task prompt in this session (Turn 1 with task, Turn 2, Turn 3, ...)**, before reading any files, inspecting git, or building a step checklist, immediately run `birdseye report --force` as your very first tool call so your card moves into **Active** right away:
 
 ```bash
 birdseye report \

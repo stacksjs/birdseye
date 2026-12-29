@@ -6,7 +6,7 @@ Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **
 
 ## Core Design
 
-- **Strictly opt-in via skills**: Agents that do not invoke `/report` behave 100% normally with zero hooks, zero polling, and zero dashboard noise.
+- **Strictly opt-in, sticky per session**: Agents that do not invoke `/report` behave 100% normally with zero hooks, zero polling, and zero dashboard noise. Once `/report` is invoked (even as a standalone activation message), reporting stays active across every subsequent turn in that chat until `/unreport` is called.
 - **Pure one-way realtime focus whiteboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Four read-only status filter tabs (**`Urgent`**, **`Active`**, **`CLI Mode`**, **`Done`**) show one live activity category at a time as full-width post-it cards, paired with a collapsible sticky **Live Summaries** sidebar (`Overseer`, `Ingest`, `Rules`) and full-prompt modal with zero borders and zero mutation buttons.
 - **Automatic live activity state machine**:
   - Any session started with `/report` (`/report active`, `/report semibg`, `/report bg`) appears under **Active** (warm amber) while writing code (`--mode coding`).
