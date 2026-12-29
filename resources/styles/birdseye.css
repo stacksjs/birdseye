@@ -1,7 +1,7 @@
 :root {
   color-scheme: light dark;
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
 
   --surface-canvas: #f3f5f8;
   --surface-panel: #e9edf3;
@@ -36,7 +36,7 @@
 }
 
 :root.dark,
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   --surface-canvas: #0b0e14;
   --surface-panel: #131823;
   --surface-card: #171d29;

@@ -1,64 +1,64 @@
 <article
-  class="card-enter rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5"
+  class="flex flex-col gap-3.5 p-4 sm:p-5 rounded-2xl card-enter"
   :class="run.lane === 'urgent' ? 'card-urgent' : run.lane === 'active' ? 'card-active' : run.lane === 'semibg' ? 'card-semibg' : run.lane === 'done' ? 'card-done' : 'card-bg'"
 >
-  <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
-    <div class="flex items-center flex-wrap gap-2 min-w-0">
+  <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+    <div class="flex flex-wrap gap-2 items-center min-w-0">
       <span
-        class="text-base font-semibold tracking-tight truncate"
+        class="font-semibold text-base tracking-tight truncate"
         :class="run.lane === 'urgent' ? 'ink-urgent' : run.lane === 'active' ? 'ink-active' : run.lane === 'semibg' ? 'ink-semibg' : run.lane === 'done' ? 'ink-done' : 'ink-bg'"
         :text="run.app"
       ></span>
 
-      <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium" :text="run.model"></span>
+      <span class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-surface" :text="run.model"></span>
 
       <span
-        class="rounded-full px-2.5 py-0.5 text-xs font-medium"
+        class="px-2.5 py-0.5 font-medium text-xs rounded-full"
         :class="run.origin === 'chris' ? 'chip-active' : 'chip-surface'"
         :text="run.originLabel"
       ></span>
 
       <span
-        class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-mono-code flex items-center gap-1"
+        class="flex gap-1 items-center px-2.5 py-0.5 font-mono-code text-xs rounded-full chip-surface"
         :show="Boolean(run.branch)"
       >
-        <span class="i-hugeicons-git-branch text-xs"></span>
+        <span class="text-xs i-hugeicons-git-branch"></span>
         <span :text="run.branch || ''"></span>
       </span>
 
       <span
-        class="chip-urgent rounded-full px-2.5 py-0.5 text-xs font-medium"
+        class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-urgent"
         :show="run.lane === 'urgent'"
         :text="'Returns to ' + run.homeLane"
       ></span>
     </div>
 
     <div
-      class="rounded-full px-3 py-1 text-xs font-medium flex items-center gap-2 shrink-0 self-start"
+      class="flex gap-2 items-center self-start shrink-0 px-3 py-1 font-medium text-xs rounded-full"
       :class="run.mode === 'question' ? 'chip-urgent' : run.mode === 'done' ? 'chip-done' : run.mode === 'cli' ? 'chip-semibg' : 'chip-active'"
     >
       <span class="mode-spinner" :show="run.mode === 'coding' || run.mode === 'cli'"></span>
       <span
-        class="text-sm shrink-0"
+        class="shrink-0 text-sm"
         :class="run.mode === 'coding' ? 'i-hugeicons-source-code' : run.mode === 'cli' ? 'i-hugeicons-command-line' : run.mode === 'question' ? 'i-hugeicons-help-circle' : 'i-hugeicons-checkmark-circle-02'"
       ></span>
       <span :text="formatModeBadge(run)"></span>
     </div>
   </div>
 
-  <div class="flex items-center flex-wrap gap-x-3 gap-y-1.5 text-xs ink-muted tabular-nums">
-    <span class="font-mono-code flex items-center gap-1 min-w-0 truncate">
-      <span class="i-hugeicons-folder-01 text-xs shrink-0"></span>
+  <div class="flex flex-wrap gap-x-3 gap-y-1.5 items-center tabular-nums text-xs ink-muted">
+    <span class="flex gap-1 items-center min-w-0 font-mono-code truncate">
+      <span class="shrink-0 text-xs i-hugeicons-folder-01"></span>
       <span class="truncate" :text="run.dir"></span>
     </span>
 
-    <span class="flex items-center gap-1">
-      <span class="i-hugeicons-git-commit text-xs"></span>
+    <span class="flex gap-1 items-center">
+      <span class="text-xs i-hugeicons-git-commit"></span>
       <span :text="run.commitsToday + (run.commitsToday === 1 ? ' commit today' : ' commits today')"></span>
     </span>
 
     <span
-      class="rounded-full px-2 py-0.5 font-medium flex items-center gap-1"
+      class="flex gap-1 items-center px-2 py-0.5 font-medium rounded-full"
       :class="run.authorOk ? 'chip-done' : 'chip-urgent'"
     >
       <span :class="run.authorOk ? 'i-hugeicons-shield-01 text-xs' : 'i-hugeicons-alert-circle text-xs'"></span>
@@ -69,31 +69,31 @@
     <span class="font-medium" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
   </div>
 
-  <div class="report-well rounded-xl p-3.5 flex flex-col gap-2 text-sm">
-    <div class="flex items-start gap-2.5">
-      <span class="i-hugeicons-tick-02 ink-done text-base mt-0.5 shrink-0"></span>
-      <div class="min-w-0 flex-1 flex flex-col sm:flex-row sm:gap-2">
-        <span class="text-xs font-semibold uppercase tracking-wider ink-done shrink-0 sm:w-20 sm:pt-0.5">Done</span>
-        <span class="ink-primary break-words" :text="run.done"></span>
+  <div class="flex flex-col gap-2 p-3.5 text-sm rounded-xl report-well">
+    <div class="flex gap-2.5 items-start">
+      <span class="shrink-0 mt-0.5 text-base i-hugeicons-tick-02 ink-done"></span>
+      <div class="flex flex-1 flex-col sm:flex-row sm:gap-2 min-w-0">
+        <span class="shrink-0 sm:pt-0.5 sm:w-20 font-semibold text-xs tracking-wider uppercase ink-done">Done</span>
+        <span class="break-words ink-primary" :text="run.done"></span>
       </div>
     </div>
 
-    <div class="flex items-start gap-2.5">
-      <span class="i-hugeicons-arrow-right-01 ink-semibg text-base mt-0.5 shrink-0"></span>
-      <div class="min-w-0 flex-1 flex flex-col sm:flex-row sm:gap-2">
-        <span class="text-xs font-semibold uppercase tracking-wider ink-semibg shrink-0 sm:w-20 sm:pt-0.5">Next</span>
-        <span class="ink-secondary break-words" :text="run.next"></span>
+    <div class="flex gap-2.5 items-start">
+      <span class="shrink-0 mt-0.5 text-base i-hugeicons-arrow-right-01 ink-semibg"></span>
+      <div class="flex flex-1 flex-col sm:flex-row sm:gap-2 min-w-0">
+        <span class="shrink-0 sm:pt-0.5 sm:w-20 font-semibold text-xs tracking-wider uppercase ink-semibg">Next</span>
+        <span class="break-words ink-secondary" :text="run.next"></span>
       </div>
     </div>
 
-    <div class="flex items-start gap-2.5">
+    <div class="flex gap-2.5 items-start">
       <span
-        class="text-base mt-0.5 shrink-0"
+        class="shrink-0 mt-0.5 text-base"
         :class="run.blocking ? 'i-hugeicons-alert-circle ink-urgent' : 'i-hugeicons-minus-sign-circle ink-muted'"
       ></span>
-      <div class="min-w-0 flex-1 flex flex-col sm:flex-row sm:gap-2">
+      <div class="flex flex-1 flex-col sm:flex-row sm:gap-2 min-w-0">
         <span
-          class="text-xs font-semibold uppercase tracking-wider shrink-0 sm:w-20 sm:pt-0.5"
+          class="shrink-0 sm:pt-0.5 sm:w-20 font-semibold text-xs tracking-wider uppercase"
           :class="run.blocking ? 'ink-urgent' : 'ink-muted'"
         >Blocking</span>
         <span

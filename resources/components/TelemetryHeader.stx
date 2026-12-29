@@ -1,71 +1,71 @@
-<header class="panel-surface rounded-2xl px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-  <div class="flex items-center gap-3 min-w-0">
-    <div class="chip-semibg w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
-      <span class="i-hugeicons-eye text-xl"></span>
+<header class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between px-5 py-4 rounded-2xl panel-surface">
+  <div class="flex gap-3 items-center min-w-0">
+    <div class="flex items-center justify-center shrink-0 h-10 w-10 rounded-xl chip-semibg">
+      <span class="text-xl i-hugeicons-eye"></span>
     </div>
     <div class="min-w-0">
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <h1 class="text-lg font-semibold tracking-tight ink-primary m-0">Birdseye</h1>
-        <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium">Read-only wallboard</span>
+      <div class="flex flex-wrap gap-2.5 items-center">
+        <h1 class="m-0 font-semibold text-lg tracking-tight ink-primary">Birdseye</h1>
+        <span class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-surface">Read-only wallboard</span>
       </div>
-      <p class="text-xs ink-muted m-0 mt-0.5">Live one-way telemetry across Antigravity, Claude Code, and Codex</p>
+      <p class="m-0 mt-0.5 text-xs ink-muted">Live one-way telemetry across Antigravity, Claude Code, and Codex</p>
     </div>
   </div>
 
-  <div class="flex items-center flex-wrap gap-2 text-xs tabular-nums">
+  <div class="flex flex-wrap gap-2 items-center tabular-nums text-xs">
     <div
-      class="rounded-full px-3 py-1.5 font-medium flex items-center gap-2"
+      class="flex gap-2 items-center px-3 py-1.5 font-medium rounded-full"
       :class="connected() ? 'chip-done' : 'chip-active'"
     >
       <span
-        class="w-2 h-2 rounded-full shrink-0"
+        class="shrink-0 h-2 w-2 rounded-full"
         :class="connected() ? 'dot-live' : 'dot-reconnecting'"
       ></span>
       <span :text="connected() ? 'SSE Live' : 'Reconnecting'">SSE Live</span>
     </div>
 
-    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5">
-      <span class="i-hugeicons-activity-01 text-sm"></span>
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface">
+      <span class="text-sm i-hugeicons-activity-01"></span>
       <span>10-20s cadence</span>
     </div>
 
-    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5" title="Exact disk usage under ~/.cache/birdseye">
-      <span class="i-hugeicons-hard-drive text-sm"></span>
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface" title="Exact disk usage under ~/.cache/birdseye">
+      <span class="text-sm i-hugeicons-hard-drive"></span>
       <span>Cache</span>
-      <span class="ink-primary font-semibold" :text="cacheFormatted()">0 B</span>
+      <span class="font-semibold ink-primary" :text="cacheFormatted()">0 B</span>
     </div>
 
-    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5">
-      <span class="i-hugeicons-clock-01 text-sm"></span>
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface">
+      <span class="text-sm i-hugeicons-clock-01"></span>
       <span :text="ttlBadge()">Auto-prune >30m</span>
     </div>
 
     <div
-      class="chip-urgent rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5"
+      class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-urgent"
       :show="urgentCount() > 0"
     >
-      <span class="i-hugeicons-alert-circle text-sm"></span>
+      <span class="text-sm i-hugeicons-alert-circle"></span>
       <span :text="urgentCount()">0</span>
       <span>Urgent</span>
     </div>
 
-    <div class="chip-semibg rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5">
-      <span class="i-hugeicons-layers-01 text-sm"></span>
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-semibg">
+      <span class="text-sm i-hugeicons-layers-01"></span>
       <span :text="activeCount()">0</span>
       <span>Active</span>
     </div>
 
     <div
-      class="chip-done rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5"
+      class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-done"
       :show="doneCount() > 0"
     >
-      <span class="i-hugeicons-checkmark-circle-02 text-sm"></span>
+      <span class="text-sm i-hugeicons-checkmark-circle-02"></span>
       <span :text="doneCount()">0</span>
       <span>Done</span>
     </div>
 
-    <div class="chip-strong rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5">
-      <span class="i-hugeicons-git-commit text-sm"></span>
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-strong">
+      <span class="text-sm i-hugeicons-git-commit"></span>
       <span :text="commitsToday()">0</span>
       <span>Commits today</span>
     </div>
