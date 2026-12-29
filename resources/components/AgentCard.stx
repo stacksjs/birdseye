@@ -33,11 +33,11 @@
       ></span>
 
       <span
-        class="flex gap-1 items-center px-2.5 py-0.5 font-mono-code text-xs whitespace-nowrap rounded-full chip-surface"
+        class="flex gap-1 items-center px-2.5 py-0.5 max-w-full min-w-0 font-mono-code text-xs rounded-full chip-surface"
         :show="Boolean(run.branch)"
       >
         <span class="shrink-0 text-xs i-hugeicons-git-branch"></span>
-        <span :text="run.branch || ''"></span>
+        <span class="truncate" :text="run.branch || ''"></span>
       </span>
 
       <span

@@ -12,7 +12,7 @@
     </div>
   </div>
 
-  <div class="flex flex-wrap gap-2 items-center tabular-nums text-xs">
+  <div class="flex flex-wrap gap-2 items-center lg:justify-end min-w-0 tabular-nums text-xs">
     <div
       class="flex gap-2 items-center px-3 py-1.5 font-medium rounded-full"
       :class="connected() ? 'chip-done' : 'chip-active'"
@@ -64,10 +64,10 @@
       <span>Done</span>
     </div>
 
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-strong">
+    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold whitespace-nowrap rounded-full chip-strong">
       <span class="text-sm i-hugeicons-git-commit"></span>
       <span :text="commitsToday()">0</span>
-      <span>Commits today</span>
+      <span :text="commitsToday() === 1 ? 'Commit today' : 'Commits today'">Commits today</span>
     </div>
   </div>
 </header>

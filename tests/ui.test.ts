@@ -89,6 +89,7 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('Live One-Way Ingest')
     expect(html).toContain('Active Standing Rules')
     expect(html).toContain('whitespace-nowrap')
+    expect(html).toContain('Commit today')
 
     // Verify ts-css generated utilities and Iconify i-hugeicons-* rules
     expect(html).toContain('data-css="generated"')
