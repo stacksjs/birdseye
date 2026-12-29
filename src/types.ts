@@ -135,11 +135,21 @@ export interface WorkdayProgress {
   updatedAt: number
 }
 
+export interface RepoCommitBreakdown {
+  /** Short repository name (e.g. "birdseye") */
+  repo: string
+  /** Optional owner/repo name from GitHub (e.g. "stacksjs/birdseye") */
+  fullName?: string
+  /** Number of commits today for this repository */
+  commits: number
+}
+
 export interface BirdseyeState {
   runs: AgentRun[]
   events: IngestEvent[]
   overseerNotes: OverseerNote[]
   workday: WorkdayProgress | null
+  commitsByRepo: RepoCommitBreakdown[]
   rules: StandingRule[]
   cache: CacheStats
   totals: BirdseyeTotals
@@ -217,6 +227,7 @@ export interface GitHubCommitsSnapshot {
   date: string
   totalCommits: number
   byRepo: Record<string, number>
+  byRepoFullName?: Record<string, string>
   fetchedAt: number
 }
 

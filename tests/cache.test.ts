@@ -218,6 +218,12 @@ describe('Atomic disk cache and exact byte measurement', () => {
     }, 'glennmichael123', '2026-12-29', t0)
     expect(parsed?.totalCommits).toBe(85)
     expect(parsed?.byRepo.stacks).toBe(8)
+    expect(parsed?.byRepoFullName?.stacks).toBe('stacksjs/stacks')
+    expect(parsed?.byRepoFullName?.birdseye).toBe('stacksjs/birdseye')
+
+    // Local fallback breakdown before GitHub sync
+    const localState = getBirdseyeState(listRules(), t0)
+    expect(localState.commitsByRepo).toEqual([{ repo: 'stacks', commits: 2 }])
 
     const mockFetch = (async () => new Response(JSON.stringify({
       data: {
@@ -227,6 +233,7 @@ describe('Atomic disk cache and exact byte measurement', () => {
             restrictedContributionsCount: 0,
             commitContributionsByRepository: [
               { repository: { name: 'stacks', nameWithOwner: 'stacksjs/stacks' }, contributions: { totalCount: 9 } },
+              { repository: { name: 'birdseye', nameWithOwner: 'stacksjs/birdseye' }, contributions: { totalCount: 27 } },
             ],
           },
         },
@@ -246,6 +253,10 @@ describe('Atomic disk cache and exact byte measurement', () => {
     expect(state.totals.commitsSource).toBe('github')
     expect(state.totals.githubLogin).toBe('glennmichael123')
     expect(state.runs[0]?.commitsToday).toBe(9)
+    expect(state.commitsByRepo).toEqual([
+      { repo: 'birdseye', fullName: 'stacksjs/birdseye', commits: 27 },
+      { repo: 'stacks', fullName: 'stacksjs/stacks', commits: 9 },
+    ])
   })
 })
 

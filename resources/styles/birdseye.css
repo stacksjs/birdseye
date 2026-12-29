@@ -252,6 +252,15 @@ body {
 
 .workday-overview-well {
   background-color: color-mix(in srgb, var(--tone-done) 11%, var(--surface-well));
+}
+
+.commit-bar-track {
+  background-color: var(--surface-chip);
+}
+
+.commit-bar-fill {
+  background-color: color-mix(in srgb, var(--tone-active) 72%, var(--tone-semibg));
+  transition: width 0.25s ease;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--tone-ai) 12%, transparent);
 }
 

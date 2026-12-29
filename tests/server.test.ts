@@ -326,7 +326,8 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
           login: 'glennmichael123',
           date: formatLocalDateKey(),
           totalCommits: 85,
-          byRepo: { birdseye: 27 },
+          byRepo: { birdseye: 27, stacks: 12 },
+          byRepoFullName: { birdseye: 'stacksjs/birdseye', stacks: 'stacksjs/stacks' },
           fetchedAt: Date.now(),
         }
         writeGitHubCommitsSnapshot(snapshot)
@@ -341,6 +342,10 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     expect(state.totals.commitsToday).toBe(85)
     expect(state.totals.commitsSource).toBe('github')
     expect(state.totals.githubLogin).toBe('glennmichael123')
+    expect(state.commitsByRepo).toEqual([
+      { repo: 'birdseye', fullName: 'stacksjs/birdseye', commits: 27 },
+      { repo: 'stacks', fullName: 'stacksjs/stacks', commits: 12 },
+    ])
   })
 })
 

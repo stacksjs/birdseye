@@ -31,6 +31,7 @@ import type {
   OverseerNote,
   OverseerNotePayload,
   PruneResult,
+  RepoCommitBreakdown,
   ReportPayload,
   StandingRule,
   SuggestPayload,
@@ -1142,11 +1143,40 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   const commitsToday = githubSnapshot ? githubSnapshot.totalCommits : localCommitsTotal
   const commitsSource: 'github' | 'local' = githubSnapshot ? 'github' : 'local'
 
+  const repoBreakdown: RepoCommitBreakdown[] = []
+  if (githubSnapshot) {
+    for (const [repoKey, count] of Object.entries(githubSnapshot.byRepo)) {
+      if (typeof count === 'number' && count > 0) {
+        const fullName = githubSnapshot.byRepoFullName?.[repoKey]
+        repoBreakdown.push({
+          repo: repoKey,
+          ...(fullName ? { fullName } : {}),
+          commits: Math.floor(count),
+        })
+      }
+    }
+  }
+  else {
+    const localMerged = new Map<string, number>()
+    for (const [repoKey, count] of commitsByRepo.entries()) {
+      if (count <= 0)
+        continue
+      const cleanName = basename(repoKey.replace(/\/+$/, '')) || repoKey
+      const key = cleanName.toLowerCase()
+      localMerged.set(key, Math.max(localMerged.get(key) ?? 0, Math.floor(count)))
+    }
+    for (const [repo, commits] of localMerged.entries())
+      repoBreakdown.push({ repo, commits })
+  }
+
+  repoBreakdown.sort((a, b) => (b.commits - a.commits) || a.repo.localeCompare(b.repo))
+
   return {
     runs,
     events,
     overseerNotes,
     workday,
+    commitsByRepo: repoBreakdown,
     rules,
     cache,
     totals: {

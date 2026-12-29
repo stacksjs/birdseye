@@ -120,7 +120,12 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('data-close-workday="true"')
     expect(html).toContain('data-copy-workday="true"')
     expect(html).toContain('data-workday-list="true"')
+    expect(html).toContain('data-open-commits="true"')
+    expect(html).toContain('data-close-commits="true"')
+    expect(html).toContain('data-copy-commits="true"')
+    expect(html).toContain('data-commits-list="true"')
     expect(html).toContain('Workday Progress')
+    expect(html).toContain('Commits Today')
     expect(html).toContain('<ol')
     expect(html).toContain('<li')
     expect(html).toContain('.i-hugeicons-copy-01')
@@ -135,7 +140,7 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(18)
+    expect(buttons.length).toBe(21)
     expect(buttons.every(tag =>
       tag.includes('data-filter-lane=')
       || tag.includes('data-view-prompt=')
@@ -147,7 +152,10 @@ describe('STX wallboard rendering and ts-css integration', () => {
       || tag.includes('data-clear-urgent-notes=')
       || tag.includes('data-open-workday=')
       || tag.includes('data-close-workday=')
-      || tag.includes('data-copy-workday='),
+      || tag.includes('data-copy-workday=')
+      || tag.includes('data-open-commits=')
+      || tag.includes('data-close-commits=')
+      || tag.includes('data-copy-commits='),
     )).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
@@ -193,7 +201,10 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
         || tag.includes('data-clear-urgent-notes=')
         || tag.includes('data-open-workday=')
         || tag.includes('data-close-workday=')
-        || tag.includes('data-copy-workday='),
+        || tag.includes('data-copy-workday=')
+        || tag.includes('data-open-commits=')
+        || tag.includes('data-close-commits=')
+        || tag.includes('data-copy-commits='),
       )).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)

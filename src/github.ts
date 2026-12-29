@@ -112,11 +112,16 @@ export function parseGitHubCommitsResponse(
   const totalCommits = Math.max(0, Math.floor(collection.totalCommitContributions) + Math.floor(restricted))
 
   const byRepo: Record<string, number> = {}
+  const byRepoFullName: Record<string, string> = {}
   for (const entry of collection.commitContributionsByRepository ?? []) {
     const repoName = entry?.repository?.name?.trim().toLowerCase()
+    const fullName = entry?.repository?.nameWithOwner?.trim()
     const count = entry?.contributions?.totalCount
-    if (repoName && typeof count === 'number' && count > 0)
+    if (repoName && typeof count === 'number' && count > 0) {
       byRepo[repoName] = Math.max(byRepo[repoName] ?? 0, Math.floor(count))
+      if (fullName)
+        byRepoFullName[repoName] = fullName
+    }
   }
 
   return {
@@ -124,6 +129,7 @@ export function parseGitHubCommitsResponse(
     date: dateKey,
     totalCommits,
     byRepo,
+    ...(Object.keys(byRepoFullName).length > 0 ? { byRepoFullName } : {}),
     fetchedAt: now,
   }
 }

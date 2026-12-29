@@ -237,6 +237,113 @@ const htmlColorModeAttr = forcedColorMode || ''
     </div>
   </div>
 
+  <div
+    class="flex fixed inset-0 z-50 items-center justify-center p-4 sm:p-6 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Commits breakdown per repository"
+    :show="commitsOpen()"
+    @click="closeCommitsModal()"
+  >
+    <div
+      class="flex flex-col gap-4 p-5 sm:p-6 max-h-[85vh] max-w-2xl w-full rounded-3xl modal-card"
+      @click.stop
+    >
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+          <div class="flex items-center justify-center shrink-0 h-9 w-9 rounded-xl chip-active">
+            <span class="text-lg i-hugeicons-git-commit"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap gap-2 items-center">
+              <h2 class="m-0 font-semibold text-base tracking-tight ink-primary">Commits Today</h2>
+              <span class="px-2.5 py-0.5 font-semibold tabular-nums text-xs whitespace-nowrap rounded-full chip-strong" :text="commitsToday() + (commitsToday() === 1 ? ' commit' : ' commits')">0 commits</span>
+              <span class="px-2.5 py-0.5 font-medium tabular-nums text-xs whitespace-nowrap rounded-full chip-surface" :text="commitBreakdown().length + (commitBreakdown().length === 1 ? ' repo' : ' repos')">0 repos</span>
+            </div>
+            <p class="m-0 mt-0.5 text-xs ink-muted" :text="commitsTooltip()"></p>
+          </div>
+        </div>
+
+        <div class="flex gap-2 items-center shrink-0">
+          <button
+            type="button"
+            data-copy-commits="true"
+            class="flex gap-1.5 items-center px-3.5 py-2 font-semibold text-xs whitespace-nowrap rounded-full copy-pill"
+            :class="commitsCopied() ? 'chip-done' : 'chip-semibg'"
+            :show="commitBreakdown().length > 0"
+            @click="copyCommitsBreakdown()"
+          >
+            <span
+              class="text-sm"
+              :class="commitsCopied() ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01'"
+            ></span>
+            <span :text="commitsCopied() ? 'Copied' : 'Copy'">Copy</span>
+          </button>
+
+          <button
+            type="button"
+            data-close-commits="true"
+            class="flex gap-1 items-center px-3 py-2 font-medium text-xs whitespace-nowrap rounded-full chip-surface copy-pill"
+            @click="closeCommitsModal()"
+            aria-label="Close commits breakdown modal"
+          >
+            <span class="text-xs i-hugeicons-cancel-01"></span>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex overflow-y-auto flex-1 flex-col gap-2.5 min-h-0">
+        <p class="m-0 p-4 text-xs rounded-2xl ink-muted report-well" :show="commitBreakdown().length === 0">
+          No repository commits recorded yet today.
+        </p>
+
+        <ol
+          class="flex flex-col gap-2 m-0 p-0 list-none"
+          data-commits-list="true"
+          :show="commitBreakdown().length > 0"
+        >
+          <li
+            class="flex flex-col gap-2 px-3.5 py-3 rounded-2xl report-well"
+            :for="item in commitBreakdown()"
+            :key="item.repo"
+          >
+            <div class="flex gap-3 items-center justify-between min-w-0">
+              <div class="flex gap-2.5 items-center min-w-0">
+                <span class="flex items-center justify-center shrink-0 h-6 w-6 font-semibold tabular-nums text-xs rounded-full chip-surface" :text="item.rank"></span>
+                <div class="flex flex-wrap gap-x-2 gap-y-0.5 items-baseline min-w-0">
+                  <span class="font-semibold text-sm truncate ink-primary" :text="item.repo"></span>
+                  <span
+                    class="font-mono-code text-xs truncate ink-muted"
+                    :show="Boolean(item.fullName && item.fullName.toLowerCase() !== item.repo.toLowerCase())"
+                    :text="item.fullName || ''"
+                  ></span>
+                </div>
+              </div>
+
+              <div class="flex gap-2 items-center shrink-0 tabular-nums">
+                <span class="text-xs ink-muted" :text="item.sharePct + '%'"></span>
+                <span class="px-2.5 py-0.5 font-semibold text-xs whitespace-nowrap rounded-full chip-strong" :text="item.commits + (item.commits === 1 ? ' commit' : ' commits')"></span>
+              </div>
+            </div>
+
+            <div class="overflow-hidden h-1.5 w-full rounded-full commit-bar-track">
+              <div class="h-full rounded-full commit-bar-fill" :style="'width: ' + item.barPct + '%'"></div>
+            </div>
+          </li>
+        </ol>
+
+        <div
+          class="flex gap-2 items-center justify-between px-3.5 py-2.5 text-xs rounded-2xl ink-muted report-well"
+          :show="commitsRemainder() > 0"
+        >
+          <span>Other / restricted GitHub contributions not listed per repository</span>
+          <span class="font-semibold tabular-nums ink-secondary" :text="'+' + commitsRemainder()"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script client>
     const STATUS_ORDER = ['urgent', 'active', 'cli', 'done']
     const STATUS_META = {
@@ -299,6 +406,8 @@ const htmlColorModeAttr = forcedColorMode || ''
     const copiedId = state('')
     const workdayOpen = state(false)
     const workdayCopied = state(false)
+    const commitsOpen = state(false)
+    const commitsCopied = state(false)
 
     const activePromptRun = derived(() => {
       const id = promptRunId()
@@ -341,6 +450,25 @@ const htmlColorModeAttr = forcedColorMode || ''
     const workdayInProgressCount = derived(() => workdayItems().filter(i => i.status === 'in-progress').length)
     const workdayBlockedCount = derived(() => workdayItems().filter(i => i.status === 'blocked').length)
 
+    const commitBreakdown = derived(() => {
+      const list = Array.isArray(board().commitsByRepo) ? board().commitsByRepo : []
+      if (list.length === 0)
+        return []
+      const topCommits = Math.max(1, list[0].commits)
+      const total = Math.max(1, board().totals.commitsToday || list.reduce((sum, item) => sum + item.commits, 0))
+      return list.map((item, idx) => ({
+        ...item,
+        rank: idx + 1,
+        barPct: Math.max(4, Math.round((item.commits / topCommits) * 100)),
+        sharePct: Math.max(1, Math.round((item.commits / total) * 100)),
+      }))
+    })
+    const commitsRemainder = derived(() => {
+      const list = Array.isArray(board().commitsByRepo) ? board().commitsByRepo : []
+      const listed = list.reduce((sum, item) => sum + item.commits, 0)
+      return Math.max(0, (board().totals.commitsToday || 0) - listed)
+    })
+
     function openPromptModal(run) {
       if (run && run.suggestion)
         promptRunId.set(run.id)
@@ -358,6 +486,14 @@ const htmlColorModeAttr = forcedColorMode || ''
       workdayOpen.set(false)
     }
 
+    function openCommitsModal() {
+      commitsOpen.set(true)
+    }
+
+    function closeCommitsModal() {
+      commitsOpen.set(false)
+    }
+
     function formatWorkdayStatus(status) {
       if (status === 'shipped')
         return 'Shipped'
@@ -372,6 +508,8 @@ const htmlColorModeAttr = forcedColorMode || ''
           closePromptModal()
         else if (workdayOpen())
           closeWorkdayModal()
+        else if (commitsOpen())
+          closeCommitsModal()
       }
     })
 
@@ -393,6 +531,34 @@ const htmlColorModeAttr = forcedColorMode || ''
       workdayCopied.set(false)
     }, 2000)
     resetWorkdayCopied.stop()
+
+    const resetCommitsCopied = useTimeout(() => {
+      commitsCopied.set(false)
+    }, 2000)
+    resetCommitsCopied.stop()
+
+    async function copyCommitsBreakdown() {
+      const list = commitBreakdown()
+      if (list.length === 0)
+        return
+      const lines = ['Commits today (' + commitsToday() + ' total across ' + list.length + ' repos):']
+      for (const item of list) {
+        const label = item.fullName || item.repo
+        lines.push(item.rank + '. ' + label + ': ' + item.commits + (item.commits === 1 ? ' commit' : ' commits'))
+      }
+      if (commitsRemainder() > 0)
+        lines.push('Other / restricted repositories: +' + commitsRemainder())
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'))
+          commitsCopied.set(true)
+          resetCommitsCopied.start()
+        }
+        catch {
+          // Ignore clipboard permission errors
+        }
+      }
+    }
 
     async function copyWorkdaySummary() {
       const wd = workday()
