@@ -14,8 +14,12 @@ const htmlColorModeAttr = forcedColorMode || ''
 <body>
   <main class="flex flex-col gap-6 mx-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 max-w-7xl">
     <TelemetryHeader />
-    <LaneSection />
-    <BottomPanels />
+    <div class="flex flex-col-reverse gap-6 lg:flex-row lg:items-start">
+      <div class="flex-1 min-w-0">
+        <LaneSection />
+      </div>
+      <BottomPanels />
+    </div>
   </main>
 
   <script client>
@@ -66,7 +70,18 @@ const htmlColorModeAttr = forcedColorMode || ''
     const clockNow = state(Date.now())
     const selectedLane = state(pickDefaultLane(initialState.runs || []))
     const userPinnedLane = state(false)
+    const sidebarOpen = state(false)
+    const sidebarTab = state('overseer')
     const copiedId = state('')
+
+    function toggleSidebar() {
+      sidebarOpen.update(open => !open)
+    }
+
+    function selectSidebarTab(tab) {
+      if (tab === 'overseer' || tab === 'ingest' || tab === 'rules')
+        sidebarTab.set(tab)
+    }
 
     const resetCopied = useTimeout(() => {
       copiedId.set('')

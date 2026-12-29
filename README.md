@@ -7,7 +7,7 @@ Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **
 ## Core Design
 
 - **Strictly opt-in via skills**: Agents that do not invoke `/report` behave 100% normally with zero hooks, zero polling, and zero dashboard noise.
-- **Pure one-way realtime focus whiteboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Read-only status filter tabs (`Urgent`, `Active`, `Semi-BG`, `Background`, `Done`) show one status at a time as full-width post-it cards with zero borders and zero mutation buttons.
+- **Pure one-way realtime focus whiteboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Read-only status filter tabs (`Urgent`, `Active`, `Semi-BG`, `Background`, `Done`) show one status at a time as full-width post-it cards, paired with a collapsible sticky **Live Summaries** sidebar (`Overseer`, `Ingest`, `Rules`) with zero borders and zero mutation buttons.
 - **Automatic lane state machine**:
   - `/report active` (warm amber), `/report semibg` (cool blue), `/report bg` (quiet slate) set each session's `homeLane`.
   - `--mode question` elevates the card to **Needs Immediate Attention** (soft rose) at the top of the board.

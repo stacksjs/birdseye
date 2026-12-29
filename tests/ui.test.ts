@@ -109,7 +109,11 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('Overseer prompt ready')
     expect(html).toContain('Run final visual check')
     expect(html).toContain('data-copy-prompt="true"')
+    expect(html).toContain('data-toggle-sidebar="true"')
+    expect(html).toContain('data-sidebar-tab="overseer"')
     expect(html).toContain('.i-hugeicons-copy-01')
+    expect(html).toContain('.i-hugeicons-sidebar-right-01')
+    expect(html).toContain('.i-hugeicons-cancel-01')
     expect(html).toContain('.i-hugeicons-sparkles')
     expect(html).toContain('.i-hugeicons-minus-sign-circle')
 
@@ -119,8 +123,13 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(6)
-    expect(buttons.every(tag => tag.includes('data-filter-lane=') || tag.includes('data-copy-prompt='))).toBe(true)
+    expect(buttons.length).toBe(11)
+    expect(buttons.every(tag =>
+      tag.includes('data-filter-lane=')
+      || tag.includes('data-copy-prompt=')
+      || tag.includes('data-toggle-sidebar=')
+      || tag.includes('data-sidebar-tab='),
+    )).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
     expect(/<svg\b/i.test(markupOnly)).toBe(false)
@@ -154,7 +163,12 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
     for (const filePath of stxFiles) {
       const source = readFileSync(filePath, 'utf8')
       const buttons = source.match(/<button\b[^>]*>/gi) ?? []
-      expect(buttons.every(tag => tag.includes('data-filter-lane=') || tag.includes('data-copy-prompt='))).toBe(true)
+      expect(buttons.every(tag =>
+        tag.includes('data-filter-lane=')
+        || tag.includes('data-copy-prompt=')
+        || tag.includes('data-toggle-sidebar=')
+        || tag.includes('data-sidebar-tab='),
+      )).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)
       expect(/\bborder(?:-(?:0|2|4|8|t|r|b|l|x|y|solid|dashed|dotted|[a-z]+-\d+))?\b/.test(source)).toBe(false)
