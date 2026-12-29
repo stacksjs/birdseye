@@ -448,26 +448,26 @@ describe('Zero-button lane and mode state machine', () => {
   })
 })
 
-describe('30-minute auto-pruner and persistent standing rules', () => {
-  it('prunes expired runs, events, and overseer notes after 30m while keeping fresh entries and rules intact', () => {
+describe('8-hour cache pruner and persistent standing rules', () => {
+  it('persists session cards across 8h prunes until /unreport while trimming expired events and notes', () => {
     const t0 = 1_700_000_000_000
-    const thirtyOneMin = 31 * 60 * 1000
-    const tenMin = 10 * 60 * 1000
+    const nineHours = 9 * 60 * 60 * 1000
+    const twoHours = 2 * 60 * 60 * 1000
 
     // Seed standing rules and add custom rule
     const seeded = listRules()
     expect(seeded.length).toBe(DEFAULT_STANDING_RULES.length)
     const customRule = addRule('Always keep PRs under 5 files', 'commits', t0)
 
-    // Create 1 stale run and 1 fresh run
+    // Create 1 older session card (>8h) and 1 recent session card (<8h)
     applyReport({
-      runId: 'stale-worker',
+      runId: 'older-worker',
       lane: 'bg',
       mode: 'coding',
       app: 'old-app',
       model: 'Codex',
       done: 'Old work',
-      next: 'Stalled',
+      next: 'Waiting on next turn',
     }, t0)
 
     applyReport({
@@ -478,13 +478,13 @@ describe('30-minute auto-pruner and persistent standing rules', () => {
       model: 'Antigravity Neon',
       done: 'Recent edit',
       next: 'Running tests',
-    }, t0 + thirtyOneMin - tenMin)
+    }, t0 + nineHours - twoHours)
 
     addOverseerNote({
       level: 'info',
       author: 'Overseer',
       title: 'Old note',
-      body: 'Should expire after 30m.',
+      body: 'Should expire after 8h.',
     }, t0)
 
     addOverseerNote({
@@ -492,24 +492,25 @@ describe('30-minute auto-pruner and persistent standing rules', () => {
       author: 'Overseer',
       title: 'Fresh note',
       body: 'Should stay visible.',
-    }, t0 + thirtyOneMin - tenMin)
+    }, t0 + nineHours - twoHours)
 
     const bytesBefore = measureDiskCache().bytes
-    const pruned = pruneExpiredCache(t0 + thirtyOneMin)
+    const pruned = pruneExpiredCache(t0 + nineHours)
     expect(pruned.changed).toBe(true)
-    expect(pruned.prunedRuns).toBe(1)
+    expect(pruned.prunedRuns).toBe(0)
     expect(pruned.prunedEvents).toBe(1)
     expect(pruned.prunedNotes).toBe(1)
 
+    // Both activated session cards persist until explicit /unreport (birdseye leave)
     const remainingRuns = readRuns()
-    expect(remainingRuns.map(r => r.id)).toEqual(['fresh-worker'])
-    expect(existsSync(join(getRunsDir(), 'stale-worker.json'))).toBe(false)
+    expect(remainingRuns.map(r => r.id).sort()).toEqual(['fresh-worker', 'older-worker'])
+    expect(existsSync(join(getRunsDir(), 'older-worker.json'))).toBe(true)
 
     const remainingNotes = readOverseerNotes()
     expect(remainingNotes.map(n => n.title)).toEqual(['Fresh note'])
 
     const remainingEvents = readEvents()
-    expect(remainingEvents.some(e => e.summary.includes('Auto-pruned 1 expired agent card'))).toBe(true)
+    expect(remainingEvents.length).toBe(1)
     expect(measureDiskCache().bytes).toBeLessThan(bytesBefore)
 
     // Persistent standing rules file must remain untouched
@@ -566,5 +567,114 @@ describe('30-minute auto-pruner and persistent standing rules', () => {
       replace: true,
     }, t0 + 3000)
     expect(readOverseerNotes().map(n => n.id)).toEqual([replacement.id])
+  })
+
+  it('auto-clears urgent overseer notes when matching or final urgent runs resolve or leave', () => {
+    const t0 = 1_700_000_000_000
+
+    // Two agents enter urgent state
+    applyReport({
+      runId: 'training-run',
+      lane: 'semibg',
+      mode: 'question',
+      app: 'hq.training',
+      model: 'Antigravity Neon',
+      done: '2454 tests green',
+      next: 'Push to main',
+      blocking: 'Approve push?',
+    }, t0)
+
+    applyReport({
+      runId: 'postline-run',
+      lane: 'active',
+      mode: 'question',
+      app: 'postline',
+      model: 'Claude Opus',
+      done: 'OAuth wired',
+      next: 'Finish connect',
+      blocking: 'Click Connect LinkedIn?',
+    }, t0 + 100)
+
+    // Seed tagged urgent note, app-named untagged urgent note, other urgent note, and info summary
+    const taggedTraining = addOverseerNote({
+      level: 'urgent',
+      author: 'Overseer',
+      runId: 'training-run',
+      app: 'hq.training',
+      title: 'Approve hq.training push',
+      body: 'Needs approval.',
+    }, t0 + 200)
+    const untaggedTraining = addOverseerNote({
+      level: 'urgent',
+      author: 'Overseer',
+      title: 'Urgent: Approve hq.training Craft 0.0.616 Push',
+      body: 'hq.training needs your OK to push.',
+    }, t0 + 250)
+    const postlineUrgent = addOverseerNote({
+      level: 'urgent',
+      author: 'Overseer',
+      title: 'Postline OAuth waiting',
+      body: 'postline needs LinkedIn click.',
+    }, t0 + 300)
+    const infoSummary = addOverseerNote({
+      level: 'info',
+      author: 'Overseer',
+      title: 'Fleet status',
+      body: 'Other workers healthy.',
+    }, t0 + 350)
+
+    expect(taggedTraining.runId).toBe('training-run')
+    expect(taggedTraining.app).toBe('hq.training')
+    expect(untaggedTraining.level).toBe('urgent')
+    expect(readOverseerNotes().length).toBe(4)
+
+    // Unrelated non-urgent worker ping must not wipe urgent notes
+    applyReport({
+      runId: 'stacks-bg',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'stacks',
+      model: 'Codex',
+      done: 'Updated router',
+      next: 'Run tests',
+    }, t0 + 400)
+    expect(readOverseerNotes().length).toBe(4)
+
+    // Resuming hq.training clears both tagged and app-named urgent notes, keeping postline urgent + info
+    applyReport({
+      runId: 'training-run',
+      lane: 'semibg',
+      mode: 'coding',
+      app: 'hq.training',
+      model: 'Antigravity Neon',
+      done: 'Approved by user',
+      next: 'Pushing to main',
+    }, t0 + 500)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([infoSummary.id, postlineUrgent.id])
+
+    // Removing the last urgent run via leave clears remaining untagged urgent note while keeping info
+    removeRun({ runId: 'postline-run' }, t0 + 600)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([infoSummary.id])
+
+    // Tagged urgent note on a done card also auto-clears when that card resumes coding
+    addOverseerNote({
+      level: 'urgent',
+      author: 'Overseer',
+      app: 'stacks',
+      title: 'Stacks needs attention',
+      body: 'Confirm fix.',
+    }, t0 + 700)
+    expect(readOverseerNotes().length).toBe(2)
+
+    applyReport({
+      runId: 'stacks-bg',
+      lane: 'bg',
+      mode: 'cli',
+      app: 'stacks',
+      model: 'Codex',
+      done: 'Started fix',
+      next: 'Running tests',
+    }, t0 + 800)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([infoSummary.id])
   })
 })

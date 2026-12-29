@@ -439,6 +439,94 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
       portStr,
     ])).toBe(0)
 
+    // Tagged urgent note auto-clears when the linked urgent agent resumes
+    const urgentDir = join(tempRoot, 'urgent-work')
+    mkdirSync(urgentDir, { recursive: true })
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      urgentDir,
+      '--run',
+      'urgent-auto-clear',
+      '--lane',
+      'active',
+      '--mode',
+      'question',
+      '--app',
+      'tipami',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Ready to push',
+      '--next',
+      'Push commit',
+      '--blocking',
+      'Approve push?',
+    ])).toBe(0)
+
+    expect(await runCli([
+      'note',
+      '--port',
+      portStr,
+      '--level',
+      'urgent',
+      '--run',
+      'urgent-auto-clear',
+      '--app',
+      'tipami',
+      '--author',
+      'Antigravity Neon',
+      '--title',
+      'Approve tipami push',
+      '--body',
+      'tipami is waiting for push approval.',
+    ])).toBe(0)
+
+    const withUrgentNote = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(withUrgentNote.overseerNotes.length).toBe(1)
+    expect(withUrgentNote.overseerNotes[0].runId).toBe('urgent-auto-clear')
+    expect(withUrgentNote.overseerNotes[0].app).toBe('tipami')
+
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      urgentDir,
+      '--run',
+      'urgent-auto-clear',
+      '--lane',
+      'active',
+      '--mode',
+      'coding',
+      '--app',
+      'tipami',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Approved by user',
+      '--next',
+      'Pushing commit',
+    ])).toBe(0)
+
+    const afterUrgentResume = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(afterUrgentResume.overseerNotes.length).toBe(0)
+    expect(await runCli([
+      'leave',
+      '--port',
+      portStr,
+      '--run',
+      'urgent-auto-clear',
+      '--dir',
+      urgentDir,
+      '--app',
+      'tipami',
+      '--model',
+      'Antigravity Neon',
+    ])).toBe(0)
+
     expect(await runCli([
       'note',
       '--port',

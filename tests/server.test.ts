@@ -379,10 +379,11 @@ describe('Birdseye realtime SSE stream', () => {
     const afterRule = await readSseUntil(reader, events => events.length >= 1)
     expect(JSON.parse(afterRule.events[0]!.data).rules.some((r: { text: string }) => r.text === 'Broadcast rules live')).toBe(true)
 
-    // 4. Triggering prune in the future emits prune + state events and drops the card
-    const futureMs = Date.now() + 35 * 60 * 1000
+    // 4. Triggering prune past 8h emits prune + state events, trims expired events/notes, and keeps active cards persisted until /unreport
+    const futureMs = Date.now() + 9 * 60 * 60 * 1000
     const pruneResult = serverHandle.triggerPrune(futureMs)
-    expect(pruneResult.prunedRuns).toBe(1)
+    expect(pruneResult.prunedRuns).toBe(0)
+    expect(pruneResult.prunedNotes).toBe(1)
 
     const afterPrune = await readSseUntil(
       reader,
@@ -391,7 +392,8 @@ describe('Birdseye realtime SSE stream', () => {
     expect(afterPrune.events.some(e => e.event === 'prune')).toBe(true)
     expect(afterPrune.raw).toContain(': ping')
     const prunedPayload = JSON.parse(afterPrune.events.find(e => e.event === 'prune')!.data)
-    expect(prunedPayload.runs.length).toBe(0)
+    expect(prunedPayload.runs.length).toBe(1)
+    expect(prunedPayload.overseerNotes.length).toBe(0)
 
     abortController.abort()
     await reader.cancel().catch(() => {})
