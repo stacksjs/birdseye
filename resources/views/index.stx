@@ -11,25 +11,25 @@ defineClientPayload({ initialState })
   <link rel="stylesheet" href="/styles/birdseye.css">
 </head>
 <body>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-6">
+  <main class="flex flex-col gap-6 mx-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 max-w-7xl">
     <TelemetryHeader />
 
     <section
-      class="panel-surface rounded-2xl px-6 py-10 flex flex-col items-center text-center gap-3"
+      class="flex flex-col gap-3 items-center px-6 py-10 text-center rounded-2xl panel-surface"
       :show="totalRuns() === 0"
     >
-      <div class="chip-semibg w-12 h-12 rounded-2xl flex items-center justify-center">
-        <span class="i-hugeicons-eye text-2xl"></span>
+      <div class="flex items-center justify-center h-12 w-12 rounded-2xl chip-semibg">
+        <span class="text-2xl i-hugeicons-eye"></span>
       </div>
-      <h2 class="text-base font-semibold ink-primary m-0">Quiet skies - no agents reporting yet</h2>
-      <p class="text-sm ink-secondary max-w-xl m-0 leading-relaxed">
+      <h2 class="m-0 font-semibold text-base ink-primary">Quiet skies - no agents reporting yet</h2>
+      <p class="m-0 max-w-xl leading-relaxed text-sm ink-secondary">
         Birdseye is strictly opt-in. Invoke a reporting skill inside any Antigravity, Claude Code, or Codex session to stream live cards here automatically.
       </p>
-      <div class="flex items-center justify-center flex-wrap gap-2 mt-1 text-xs font-mono-code">
-        <span class="chip-active rounded-full px-3 py-1">/report active</span>
-        <span class="chip-semibg rounded-full px-3 py-1">/report semibg</span>
-        <span class="chip-bg rounded-full px-3 py-1">/report bg</span>
-        <span class="chip-surface rounded-full px-3 py-1">/oversee (optional)</span>
+      <div class="flex flex-wrap gap-2 items-center justify-center mt-1 font-mono-code text-xs">
+        <span class="px-3 py-1 rounded-full chip-active">/report active</span>
+        <span class="px-3 py-1 rounded-full chip-semibg">/report semibg</span>
+        <span class="px-3 py-1 rounded-full chip-bg">/report bg</span>
+        <span class="px-3 py-1 rounded-full chip-surface">/oversee (optional)</span>
       </div>
     </section>
 

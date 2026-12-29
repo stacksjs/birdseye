@@ -1,6 +1,6 @@
 <section class="flex flex-col gap-3" :show="{{ runsExpr }}.length > 0">
-  <div class="flex items-center justify-between gap-3 px-1">
-    <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
+  <div class="flex gap-3 items-center justify-between px-1">
+    <div class="flex flex-wrap gap-2.5 items-center min-w-0">
       <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ dotClass }}"></span>
       <h2 class="text-sm font-semibold tracking-tight m-0 {{ headingClass }}">{{ title }}</h2>
       <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums {{ countChipClass }}" :text="{{ runsExpr }}.length">0</span>
