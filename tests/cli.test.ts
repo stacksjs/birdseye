@@ -408,7 +408,7 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
     expect(state.runs[0].modeDetail).toBe('forced ping 2')
 
     const summary = formatStateSummary(state)
-    expect(summary).toContain('ACTIVE (1):')
+    expect(summary).toContain('ACTIVE (Writing Code) (1):')
     expect(summary).toContain('postline')
   })
 

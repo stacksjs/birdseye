@@ -191,17 +191,16 @@ export function formatStateSummary(state: BirdseyeState): string {
     `Birdseye Fleet | Active: ${state.totals.active} | Urgent: ${state.totals.urgent} | Done: ${state.totals.done} | Commits today: ${state.totals.commitsToday} | Cache: ${state.cache.formatted}`,
   )
 
-  const sections: Array<{ key: DisplayLane, label: string }> = [
-    { key: 'urgent', label: 'URGENT (Needs Immediate Attention)' },
-    { key: 'active', label: 'ACTIVE' },
-    { key: 'semibg', label: 'SEMIBG' },
-    { key: 'bg', label: 'BG' },
-    { key: 'done', label: 'DONE (Ready for Next Prompt)' },
+  const sections: Array<{ label: string, filter: (run: AgentRun) => boolean }> = [
+    { label: 'URGENT (Needs Immediate Attention)', filter: r => r.lane === 'urgent' || r.mode === 'question' },
+    { label: 'ACTIVE (Writing Code)', filter: r => r.lane !== 'urgent' && r.lane !== 'done' && r.mode !== 'question' && r.mode !== 'done' && r.mode !== 'cli' },
+    { label: 'CLI MODE (Running Background Tasks)', filter: r => r.lane !== 'urgent' && r.lane !== 'done' && r.mode === 'cli' },
+    { label: 'DONE (All Tasks Complete)', filter: r => r.lane === 'done' || r.mode === 'done' },
   ]
 
   let renderedAny = false
   for (const section of sections) {
-    const items = state.runs.filter(r => r.lane === section.key)
+    const items = state.runs.filter(section.filter)
     if (items.length === 0)
       continue
     renderedAny = true

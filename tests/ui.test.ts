@@ -88,9 +88,9 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('ui-smoke-run')
     expect(html).toContain('data-filter-lane="urgent"')
     expect(html).toContain('data-filter-lane="active"')
-    expect(html).toContain('data-filter-lane="semibg"')
-    expect(html).toContain('data-filter-lane="bg"')
+    expect(html).toContain('data-filter-lane="cli"')
     expect(html).toContain('data-filter-lane="done"')
+    expect(html).toContain('CLI Mode')
     expect(html).toContain('Overseer Summary')
     expect(html).toContain('Live One-Way Ingest')
     expect(html).toContain('Active Standing Rules')
@@ -125,7 +125,7 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(14)
+    expect(buttons.length).toBe(13)
     expect(buttons.every(tag =>
       tag.includes('data-filter-lane=')
       || tag.includes('data-view-prompt=')

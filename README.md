@@ -7,12 +7,12 @@ Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **
 ## Core Design
 
 - **Strictly opt-in via skills**: Agents that do not invoke `/report` behave 100% normally with zero hooks, zero polling, and zero dashboard noise.
-- **Pure one-way realtime focus whiteboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Read-only status filter tabs (`Urgent`, `Active`, `Semi-BG`, `Background`, `Done`) show one status at a time as full-width post-it cards, paired with a collapsible sticky **Live Summaries** sidebar (`Overseer`, `Ingest`, `Rules`) with zero borders and zero mutation buttons.
-- **Automatic lane state machine**:
-  - `/report active` (warm amber), `/report semibg` (cool blue), `/report bg` (quiet slate) set each session's `homeLane`.
-  - `--mode question` elevates the card to **Needs Immediate Attention** (soft rose) at the top of the board.
-  - Resuming with `--mode coding` or `--mode cli` after the user replies automatically returns the card to its `homeLane`.
-  - `--mode done` moves the card into **Turn Done - Ready for Next Prompt** (calm soft green).
+- **Pure one-way realtime focus whiteboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Four read-only status filter tabs (**`Urgent`**, **`Active`**, **`CLI Mode`**, **`Done`**) show one live activity category at a time as full-width post-it cards, paired with a collapsible sticky **Live Summaries** sidebar (`Overseer`, `Ingest`, `Rules`) and full-prompt modal with zero borders and zero mutation buttons.
+- **Automatic live activity state machine**:
+  - Any session started with `/report` (`/report active`, `/report semibg`, `/report bg`) appears under **Active** (warm amber) while writing code (`--mode coding`).
+  - Switching to tests, builds, or background scripts (`--mode cli`) moves the card into **CLI Mode** (cool blue) so you know it stopped editing code and is running background tasks.
+  - Asking a question (`--mode question`) elevates the card to **Urgent** (soft rose), and resuming returns it automatically.
+  - Completing all coding and background tasks (`--mode done`) moves the card to **Done** (calm soft green), ready for your next prompt or `/oversee suggest`.
 - **Transparent disk cache (30m TTL)**:
   - Ephemeral run cards, ingest events, overseer notes, and CLI throttle state live under `~/.cache/birdseye/` and auto-prune after 30 minutes.
   - Persistent standing rules live under `~/.config/birdseye/rules.json` and are never deleted by cache pruning or `birdseye clean`.
