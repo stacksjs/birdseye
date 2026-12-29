@@ -80,11 +80,11 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('birdseye-appearance')
     expect(html).toContain('data-stx-appearance-bootstrap')
     expect(html).toContain('ui-smoke-run')
-    expect(html).toContain('Needs Immediate Attention')
-    expect(html).toContain('Active &amp; QA')
-    expect(html).toContain('Semi-Background')
-    expect(html).toContain('Background')
-    expect(html).toContain('Turn Done - Ready for Next Prompt')
+    expect(html).toContain('data-filter-lane="urgent"')
+    expect(html).toContain('data-filter-lane="active"')
+    expect(html).toContain('data-filter-lane="semibg"')
+    expect(html).toContain('data-filter-lane="bg"')
+    expect(html).toContain('data-filter-lane="done"')
     expect(html).toContain('Overseer Summary')
     expect(html).toContain('Live One-Way Ingest')
     expect(html).toContain('Active Standing Rules')
@@ -102,12 +102,14 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('.i-hugeicons-alert-circle')
     expect(html).toContain('.i-hugeicons-minus-sign-circle')
 
-    // Verify rendered DOM markup (excluding STX runtime scripts/styles) has zero buttons, borders, or em-dashes
+    // Verify rendered DOM markup has only read-only status filter buttons, zero inputs/forms/SVGs/em-dashes
     const markupOnly = html
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
-    expect(/<button\b/i.test(markupOnly)).toBe(false)
+    const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
+    expect(buttons.length).toBe(5)
+    expect(buttons.every(tag => tag.includes('data-filter-lane='))).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
     expect(/<svg\b/i.test(markupOnly)).toBe(false)
@@ -133,14 +135,15 @@ describe('STX wallboard rendering and ts-css integration', () => {
   })
 })
 
-describe('Strict STX template, borderless, zero-button, and typography invariants', () => {
-  it('enforces zero vanilla JS, zero buttons, zero borders, zero hand-rolled SVGs, and zero space-y-* in .stx files', () => {
+describe('Strict STX template, borderless, read-only, and typography invariants', () => {
+  it('enforces zero vanilla JS, only read-only status filter buttons, zero borders, zero hand-rolled SVGs, and zero space-y-* in .stx files', () => {
     const stxFiles = listFilesRecursive(join(PROJECT_ROOT, 'resources'), ['.stx'])
     expect(stxFiles.length).toBeGreaterThanOrEqual(5)
 
     for (const filePath of stxFiles) {
       const source = readFileSync(filePath, 'utf8')
-      expect(/<button\b/i.test(source)).toBe(false)
+      const buttons = source.match(/<button\b[^>]*>/gi) ?? []
+      expect(buttons.every(tag => tag.includes('data-filter-lane='))).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)
       expect(/\bborder(?:-(?:0|2|4|8|t|r|b|l|x|y|solid|dashed|dotted|[a-z]+-\d+))?\b/.test(source)).toBe(false)

@@ -14,85 +14,58 @@ const htmlColorModeAttr = forcedColorMode || ''
 <body>
   <main class="flex flex-col gap-6 mx-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 max-w-7xl">
     <TelemetryHeader />
-
-    <section
-      class="flex flex-col gap-3 items-center px-6 py-10 text-center rounded-2xl panel-surface"
-      :show="totalRuns() === 0"
-    >
-      <div class="flex items-center justify-center h-12 w-12 rounded-2xl chip-semibg">
-        <span class="text-2xl i-hugeicons-eye"></span>
-      </div>
-      <h2 class="m-0 font-semibold text-base ink-primary">Quiet skies - no agents reporting yet</h2>
-      <p class="m-0 max-w-xl leading-relaxed text-sm ink-secondary">
-        Birdseye is strictly opt-in. Invoke a reporting skill inside any Antigravity, Claude Code, or Codex session to stream live cards here automatically.
-      </p>
-      <div class="flex flex-wrap gap-2 items-center justify-center mt-1 font-mono-code text-xs">
-        <span class="px-3 py-1 rounded-full chip-active">/report active</span>
-        <span class="px-3 py-1 rounded-full chip-semibg">/report semibg</span>
-        <span class="px-3 py-1 rounded-full chip-bg">/report bg</span>
-        <span class="px-3 py-1 rounded-full chip-surface">/oversee (optional)</span>
-      </div>
-    </section>
-
-    <div class="flex flex-col gap-6" :show="totalRuns() > 0">
-      <LaneSection
-        title="Needs Immediate Attention"
-        subtitle="Waiting on your reply - returns automatically once answered"
-        runsExpr="urgentRuns()"
-        dotClass="dot-urgent"
-        headingClass="ink-urgent"
-        countChipClass="chip-urgent"
-        gridClass="grid grid-cols-1 gap-4"
-      />
-
-      <LaneSection
-        title="Active & QA"
-        subtitle="/report active"
-        runsExpr="activeRuns()"
-        dotClass="dot-active"
-        headingClass="ink-active"
-        countChipClass="chip-active"
-        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
-      />
-
-      <LaneSection
-        title="Semi-Background"
-        subtitle="/report semibg"
-        runsExpr="semibgRuns()"
-        dotClass="dot-semibg"
-        headingClass="ink-semibg"
-        countChipClass="chip-semibg"
-        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
-      />
-
-      <LaneSection
-        title="Background"
-        subtitle="/report bg"
-        runsExpr="bgRuns()"
-        dotClass="dot-bg"
-        headingClass="ink-bg"
-        countChipClass="chip-bg"
-        gridClass="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-      />
-
-      <LaneSection
-        title="Turn Done - Ready for Next Prompt"
-        subtitle="Completed turns waiting for your next instruction"
-        runsExpr="doneRuns()"
-        dotClass="dot-done"
-        headingClass="ink-done"
-        countChipClass="chip-done"
-        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
-      />
-    </div>
-
+    <LaneSection />
     <BottomPanels />
   </main>
 
   <script client>
+    const LANE_ORDER = ['urgent', 'active', 'semibg', 'bg', 'done']
+    const LANE_META = {
+      urgent: {
+        title: 'Needs Immediate Attention',
+        subtitle: 'Waiting on your reply - returns automatically once answered',
+        emptyTitle: 'No urgent questions right now',
+        emptyBody: 'Whenever an agent hits a blocker or asks a question (--mode question), its full-width card pins here automatically.',
+      },
+      active: {
+        title: 'Active & QA',
+        subtitle: '/report active - focused hands-on work',
+        emptyTitle: 'No active agents reporting yet',
+        emptyBody: 'Invoke /report active in Antigravity, Claude Code, or Codex to focus on active coding or QA cards here.',
+      },
+      semibg: {
+        title: 'Semi-Background',
+        subtitle: '/report semibg - check in from time to time',
+        emptyTitle: 'No semi-background agents right now',
+        emptyBody: 'Invoke /report semibg in any session you want to check periodically without interrupting your main focus.',
+      },
+      bg: {
+        title: 'Background',
+        subtitle: '/report bg - quiet background commit streams',
+        emptyTitle: 'No background agents right now',
+        emptyBody: 'Invoke /report bg in autonomous workers so they run calmly in the background while streaming updates here.',
+      },
+      done: {
+        title: 'Turn Done - Ready for Next Prompt',
+        subtitle: 'Completed turns waiting for your next instruction',
+        emptyTitle: 'No completed turns waiting yet',
+        emptyBody: 'When an agent finishes a turn (--mode done), its full-width green card lands here so you know to prompt it next.',
+      },
+    }
+
+    function pickDefaultLane(runs) {
+      for (const lane of LANE_ORDER) {
+        if (runs.some(r => r.lane === lane))
+          return lane
+      }
+      return 'active'
+    }
+
     const board = state(initialState)
     const connected = state(true)
     const clockNow = state(Date.now())
+    const selectedLane = state(pickDefaultLane(initialState.runs || []))
+    const userPinnedLane = state(false)
 
     useColorMode(
       forcedColorMode
@@ -100,12 +73,20 @@ const htmlColorModeAttr = forcedColorMode || ''
         : { initialMode: 'auto', storageKey: 'birdseye-color-mode', attribute: 'data-theme', darkClass: 'dark' },
     )
 
-    const totalRuns = derived(() => board().runs.length)
+    function selectLane(lane) {
+      if (LANE_ORDER.includes(lane)) {
+        userPinnedLane.set(true)
+        selectedLane.set(lane)
+      }
+    }
+
     const urgentRuns = derived(() => board().runs.filter(r => r.lane === 'urgent'))
     const activeRuns = derived(() => board().runs.filter(r => r.lane === 'active'))
     const semibgRuns = derived(() => board().runs.filter(r => r.lane === 'semibg'))
     const bgRuns = derived(() => board().runs.filter(r => r.lane === 'bg'))
     const doneRuns = derived(() => board().runs.filter(r => r.lane === 'done'))
+    const filteredRuns = derived(() => board().runs.filter(r => r.lane === selectedLane()))
+    const selectedLaneMeta = derived(() => LANE_META[selectedLane()] || LANE_META.active)
 
     const overseerNotes = derived(() => board().overseerNotes)
     const recentEvents = derived(() => board().events.slice(0, 30))
@@ -113,9 +94,11 @@ const htmlColorModeAttr = forcedColorMode || ''
 
     const cacheFormatted = derived(() => board().cache.formatted)
     const ttlBadge = derived(() => 'Auto-prune >' + board().cache.ttlMinutes + 'm')
-    const activeCount = derived(() => board().totals.active)
-    const urgentCount = derived(() => board().totals.urgent)
-    const doneCount = derived(() => board().totals.done)
+    const urgentCount = derived(() => urgentRuns().length)
+    const activeLaneCount = derived(() => activeRuns().length)
+    const semibgCount = derived(() => semibgRuns().length)
+    const bgCount = derived(() => bgRuns().length)
+    const doneCount = derived(() => doneRuns().length)
     const commitsToday = derived(() => board().totals.commitsToday)
 
     function formatModeBadge(run) {
@@ -141,6 +124,15 @@ const htmlColorModeAttr = forcedColorMode || ''
       return diffHr + 'h ago'
     }
 
+    function formatDuration(startedAt, nowMs) {
+      const diffMin = Math.max(1, Math.floor((nowMs - startedAt) / 60000))
+      if (diffMin < 60)
+        return diffMin + 'm'
+      const hrs = Math.floor(diffMin / 60)
+      const mins = diffMin % 60
+      return mins > 0 ? hrs + 'h ' + mins + 'm' : hrs + 'h'
+    }
+
     function formatTtl(run, nowMs) {
       const ttlMin = board().cache.ttlMinutes || 30
       const ttlMs = ttlMin * 60 * 1000
@@ -157,6 +149,14 @@ const htmlColorModeAttr = forcedColorMode || ''
         second: '2-digit',
         hour12: false,
       })
+    }
+
+    function runTrail(run, index) {
+      const matches = board().events.filter(e => e.app === run.app && e.model === run.model)
+      const item = matches[index]
+      if (!item)
+        return ''
+      return formatClockTime(item.ts) + '  ' + item.summary
     }
 
     useEventSource('/api/stream', {
@@ -176,6 +176,8 @@ const htmlColorModeAttr = forcedColorMode || ''
           board.set(payload)
           connected.set(true)
           clockNow.set(Date.now())
+          if (!userPinnedLane() && !payload.runs.some(r => r.lane === selectedLane()) && payload.runs.length > 0)
+            selectedLane.set(pickDefaultLane(payload.runs))
         }
       },
     })
