@@ -41,7 +41,10 @@
         <span :text="ttlBadge()">Auto-prune >30m</span>
       </div>
 
-      <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold whitespace-nowrap rounded-full chip-strong">
+      <div
+        class="flex gap-1.5 items-center px-3 py-1.5 font-semibold whitespace-nowrap rounded-full chip-strong"
+        :title="commitsTooltip()"
+      >
         <span class="text-sm i-hugeicons-git-commit"></span>
         <span :text="commitsToday()">0</span>
         <span :text="commitsToday() === 1 ? 'Commit today' : 'Commits today'">Commits today</span>

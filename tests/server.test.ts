@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { resetPruneMeta } from '../src/cache'
+import { formatLocalDateKey, writeGitHubCommitsSnapshot } from '../src/github'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
 
 let tempRoot = ''
@@ -260,6 +261,33 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     expect(afterClean.runs.length).toBe(0)
     expect(afterClean.overseerNotes.length).toBe(0)
     expect(afterClean.rules.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('broadcasts synced GitHub commit totals over SSE when triggerGitHubSync succeeds', async () => {
+    serverHandle = createBirdseyeServer({
+      port: 0,
+      pruneIntervalMs: 0,
+      keepaliveMs: 0,
+      githubSyncFn: async () => {
+        const snapshot = {
+          login: 'glennmichael123',
+          date: formatLocalDateKey(),
+          totalCommits: 85,
+          byRepo: { birdseye: 27 },
+          fetchedAt: Date.now(),
+        }
+        writeGitHubCommitsSnapshot(snapshot)
+        return snapshot
+      },
+    })
+
+    const synced = await serverHandle.triggerGitHubSync()
+    expect(synced).toBe(true)
+
+    const state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.totals.commitsToday).toBe(85)
+    expect(state.totals.commitsSource).toBe('github')
+    expect(state.totals.githubLogin).toBe('glennmichael123')
   })
 })
 

@@ -19,6 +19,7 @@ import {
   removeRun,
   resetPruneMeta,
 } from '../src/cache'
+import { fetchGitHubCommitsToday, parseGitHubCommitsResponse } from '../src/github'
 import { getCacheDir, getRulesFile, getRunsDir } from '../src/paths'
 import { addRule, DEFAULT_STANDING_RULES, listRules, removeRule } from '../src/rules'
 
@@ -182,6 +183,64 @@ describe('Atomic disk cache and exact byte measurement', () => {
     const tomorrow = t0 + 25 * 60 * 60 * 1000
     pruneExpiredCache(tomorrow)
     expect(getBirdseyeState(listRules(), tomorrow).totals.commitsToday).toBe(0)
+  })
+
+  it('uses GitHub account commit totals and enriches per-repo counts when snapshot is synced', async () => {
+    const t0 = Date.now()
+    applyReport({
+      runId: 'gh-stacks',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Antigravity Neon',
+      commitsToday: 2,
+    }, t0)
+
+    const parsed = parseGitHubCommitsResponse({
+      data: {
+        user: {
+          contributionsCollection: {
+            totalCommitContributions: 82,
+            restrictedContributionsCount: 3,
+            commitContributionsByRepository: [
+              { repository: { name: 'stacks', nameWithOwner: 'stacksjs/stacks' }, contributions: { totalCount: 8 } },
+              { repository: { name: 'birdseye', nameWithOwner: 'stacksjs/birdseye' }, contributions: { totalCount: 27 } },
+            ],
+          },
+        },
+      },
+    }, 'glennmichael123', '2026-12-29', t0)
+    expect(parsed?.totalCommits).toBe(85)
+    expect(parsed?.byRepo.stacks).toBe(8)
+
+    const mockFetch = (async () => new Response(JSON.stringify({
+      data: {
+        user: {
+          contributionsCollection: {
+            totalCommitContributions: 82,
+            restrictedContributionsCount: 0,
+            commitContributionsByRepository: [
+              { repository: { name: 'stacks', nameWithOwner: 'stacksjs/stacks' }, contributions: { totalCount: 9 } },
+            ],
+          },
+        },
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
+
+    const snapshot = await fetchGitHubCommitsToday({
+      login: 'glennmichael123',
+      token: 'fake-token',
+      now: t0,
+      fetchImpl: mockFetch,
+    })
+    expect(snapshot?.totalCommits).toBe(82)
+
+    const state = getBirdseyeState(listRules(), t0)
+    expect(state.totals.commitsToday).toBe(82)
+    expect(state.totals.commitsSource).toBe('github')
+    expect(state.totals.githubLogin).toBe('glennmichael123')
+    expect(state.runs[0]?.commitsToday).toBe(9)
   })
 })
 

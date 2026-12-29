@@ -137,6 +137,12 @@ const htmlColorModeAttr = forcedColorMode || ''
     const doneCount = derived(() => doneRuns().length)
     const doneSuggestionsCount = derived(() => doneRuns().filter(r => Boolean(r.suggestion)).length)
     const commitsToday = derived(() => board().totals.commitsToday)
+    const commitsTooltip = derived(() => {
+      const totals = board().totals
+      if (totals.commitsSource === 'github' && totals.githubLogin)
+        return 'Live from GitHub @' + totals.githubLogin + ' today'
+      return 'Local git daily commit ledger'
+    })
 
     function formatModeBadge(run) {
       if (run.mode === 'coding')
