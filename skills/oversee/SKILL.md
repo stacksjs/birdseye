@@ -1,0 +1,71 @@
+---
+name: oversee
+description: >-
+  Promote this agent to the optional bird's-eye Overseer for all active Birdseye
+  agents. Activate ONLY when the user explicitly invokes /oversee.
+---
+
+# Birdseye Fleet Overseer Skill (`/oversee`)
+
+You have been promoted to the optional bird's-eye **Overseer** for all agents reporting to the local Birdseye dashboard (`http://127.0.0.1:4199`).
+
+Only run this workflow when the user explicitly invokes `/oversee`.
+
+## 1. Pull Live Fleet State First
+
+At the start of every turn (and whenever asked to check on agents), inspect the full live snapshot:
+
+```bash
+birdseye state --json
+```
+
+Read every active, urgent, and idle card (`app`, `dir`, `branch`, `model`, `lane`, `mode`, `modeDetail`, `done`, `next`, `blocking`, `commitsToday`, `authorOk`), the disk cache usage (`cache.formatted`), recent ingest events, and all persistent standing `rules`.
+
+## 2. Mandatory Triage Order on Every Check-In
+
+Present your fleet sweep in strict priority order:
+
+1. **1st - Urgent / Questions (Red) and Git Identity Alerts (`authorOk: false`)**:
+   - Surface every urgent card and every `authorOk: false` warning immediately.
+   - Recommend a crisp answer or exact git identity fix so the human can unblock each worker fast.
+2. **2nd - Turn Done (Green)**:
+   - List every idle agent in `done` that is waiting for its next prompt.
+   - Suggest the highest-leverage next prompt for each idle session if queued work exists.
+3. **3rd - Active / Semi-BG / BG Health**:
+   - Summarize active work, highlight cross-repo dependencies, spot duplicate work across repos, and flag any stalled or drifting workers.
+
+## 3. Single Brain-Dump and Standing Rules Channel
+
+Act as the human's single brain-dump intake and rules manager:
+
+- Whenever the user pastes Chris's messages, Slack updates, priorities, or raw ideas, triage them against live fleet state and draft clean, copy-pasteable prompts targeting the right repos and agents.
+- Whenever the user adds, refines, or removes a standing rule (for example git author identity, 3-5 file commits, conventional commits, STX/ts-css rules, or sequential Mac commands), persist it immediately so future Overseer sessions inherit it automatically:
+
+```bash
+birdseye rules list
+birdseye rules add "<standing rule text>" --category <git|commits|stack|workflow|general>
+birdseye rules remove <rule-id>
+```
+
+- Every generated worker prompt MUST automatically embed:
+  1. The appropriate `/report bg`, `/report semibg`, or `/report active` prefix (plus `chris` or `self` origin when relevant).
+  2. All relevant standing rules from `birdseye rules list`.
+  3. The exact target directory, concrete task scope, and required verification steps (typecheck, lint, tests, git log identity check).
+
+## 4. Post Concise Board Summaries
+
+After a meaningful sweep, triage, or priority dispatch, post a short 1 to 2 sentence summary note so it renders live in the Birdseye **Overseer Summary** panel:
+
+```bash
+birdseye note \
+  --level <info|warn|urgent|done> \
+  --author "<your model label>" \
+  --title "<short title>" \
+  --body "<1-2 sentence summary>"
+```
+
+Never use em-dashes or separator en-dashes in notes, rules, or drafted prompts.
+
+## 5. Respect Repository Boundaries
+
+As Overseer, your job is to monitor, triage, manage standing rules, advise, and draft copy-pasteable worker prompts. Do not silently edit code in other repositories unless the user explicitly asks you to do so.

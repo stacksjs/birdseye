@@ -1,2 +1,102 @@
-# birdseye
-Lightweight realtime dashboard and CLI for monitoring parallel AI coding agents across Antigravity, Claude Code, and Codex via opt-in /report and /oversee skills.
+# Birdseye (`stacksjs/birdseye`)
+
+Ultra-lightweight, realtime, read-only local dashboard, CLI, and opt-in agent skill suite for monitoring parallel AI coding agents across **Antigravity (Gemini / Neon)**, **Claude Code (Opus / Sonnet)**, and **Codex (OpenAI)** on a single Mac.
+
+Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **`@stacksjs/ts-css`** with zero SQLite and an automatic 30-minute self-cleaning disk cache.
+
+## Core Design
+
+- **Strictly opt-in via skills**: Agents that do not invoke `/report` behave 100% normally with zero hooks, zero polling, and zero dashboard noise.
+- **Pure one-way realtime wallboard**: Workers push reports via `POST /api/report` and the dashboard streams updates over SSE (`GET /api/stream`). Zero UI buttons and zero borders.
+- **Automatic lane state machine**:
+  - `/report active` (warm amber), `/report semibg` (cool blue), `/report bg` (quiet slate) set each session's `homeLane`.
+  - `--mode question` elevates the card to **Needs Immediate Attention** (soft rose) at the top of the board.
+  - Resuming with `--mode coding` or `--mode cli` after the user replies automatically returns the card to its `homeLane`.
+  - `--mode done` moves the card into **Turn Done - Ready for Next Prompt** (calm soft green).
+- **Transparent disk cache (30m TTL)**:
+  - Ephemeral run cards, ingest events, overseer notes, and CLI throttle state live under `~/.cache/birdseye/` and auto-prune after 30 minutes.
+  - Persistent standing rules live under `~/.config/birdseye/rules.json` and are never deleted by cache pruning or `birdseye clean`.
+
+## Installation
+
+```bash
+bun install
+bun run src/cli.ts install-skills
+```
+
+`install-skills` creates symlinks for:
+
+- `~/.local/bin/birdseye` -> `./src/cli.ts`
+- `~/.gemini/config/skills/{report,oversee}` (Antigravity)
+- `~/.claude/skills/{report,oversee}` (Claude Code)
+- `~/.codex/skills/{report,oversee}` (Codex CLI)
+
+Ensure `~/.local/bin` is on your `PATH`.
+
+## Running the Wallboard
+
+Start manually:
+
+```bash
+birdseye serve
+# Listening on http://127.0.0.1:4199 (override with BIRDSEYE_PORT or --port)
+```
+
+Or install the optional macOS LaunchAgent (`~/Library/LaunchAgents/com.stacksjs.birdseye.plist`):
+
+```bash
+birdseye daemon install
+birdseye daemon status
+birdseye daemon uninstall
+```
+
+## CLI Reference
+
+```bash
+# Start HTTP + SSE server and 30m auto-pruner
+birdseye serve [--port 4199]
+
+# Send one-way agent report (15s throttle, auto-bypasses on lane/mode switch, question, done, or --force)
+birdseye report --lane active --mode coding --detail "router/middleware" \
+  --model "Antigravity Neon" --origin chris --done "Wired routes" --next "Run tests"
+
+# Pull live fleet snapshot (used by /oversee)
+birdseye state
+birdseye state --json
+
+# Post an Overseer summary note
+birdseye note --level info --author "Antigravity Neon" \
+  --title "Morning sweep" --body "All 4 workers healthy; 1 card waiting for review."
+
+# Manage persistent standing rules (~/.config/birdseye/rules.json)
+birdseye rules list
+birdseye rules add "Run builds and tests sequentially" --category workflow
+birdseye rules remove <rule-id>
+
+# Wipe ephemeral disk cache (~/.cache/birdseye/) while preserving standing rules
+birdseye clean
+
+# Symlink skills and CLI binary
+birdseye install-skills
+```
+
+## HTTP & SSE Endpoints
+
+Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
+
+- `GET /` - STX wallboard UI hydrated with SSR state and live SSE stream
+- `POST /api/report` - One-way agent report ingest
+- `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
+- `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
+- `POST /api/overseer` - Append Overseer summary note (30m TTL)
+- `GET /api/rules`, `POST /api/rules`, `DELETE /api/rules/:id` - Persistent standing rules API
+- `DELETE /api/cache` - Clear ephemeral disk cache immediately
+- `GET /api/health` - Lightweight health probe
+
+## Verification
+
+Run sequentially on macOS:
+
+```bash
+bun x --bun tsc --noEmit && bunx --bun pickier . && bun test
+```
