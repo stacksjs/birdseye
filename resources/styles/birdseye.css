@@ -3,8 +3,8 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
 
-  --surface-canvas: #f3f5f8;
-  --surface-panel: #e9edf3;
+  --surface-canvas: #f7f8fa;
+  --surface-panel: #eceff4;
   --surface-card: #ffffff;
   --surface-well: rgba(255, 255, 255, 0.66);
   --surface-chip: rgba(15, 23, 42, 0.065);
@@ -173,7 +173,7 @@ body {
 }
 
 .card-bg {
-  background-color: color-mix(in srgb, var(--tone-bg) 9%, var(--surface-card));
+  background-color: color-mix(in srgb, var(--tone-bg) 11%, var(--surface-card));
 }
 
 .card-done {

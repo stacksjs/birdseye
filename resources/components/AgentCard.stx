@@ -2,47 +2,49 @@
   class="flex flex-col gap-3.5 p-4 sm:p-5 rounded-2xl card-enter"
   :class="run.lane === 'urgent' ? 'card-urgent' : run.lane === 'active' ? 'card-active' : run.lane === 'semibg' ? 'card-semibg' : run.lane === 'done' ? 'card-done' : 'card-bg'"
 >
-  <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex flex-wrap gap-2 items-center min-w-0">
+  <div class="flex flex-col gap-2">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
       <span
         class="font-semibold text-base tracking-tight truncate"
         :class="run.lane === 'urgent' ? 'ink-urgent' : run.lane === 'active' ? 'ink-active' : run.lane === 'semibg' ? 'ink-semibg' : run.lane === 'done' ? 'ink-done' : 'ink-bg'"
         :text="run.app"
       ></span>
 
-      <span class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-surface" :text="run.model"></span>
+      <div
+        class="flex gap-2 items-center px-3 py-1 max-w-full font-medium text-xs rounded-full"
+        :class="run.mode === 'question' ? 'chip-urgent' : run.mode === 'done' ? 'chip-done' : run.mode === 'cli' ? 'chip-semibg' : 'chip-active'"
+      >
+        <span class="mode-spinner" :show="run.mode === 'coding' || run.mode === 'cli'"></span>
+        <span
+          class="shrink-0 text-sm"
+          :class="run.mode === 'coding' ? 'i-hugeicons-source-code' : run.mode === 'cli' ? 'i-hugeicons-command-line' : run.mode === 'question' ? 'i-hugeicons-help-circle' : 'i-hugeicons-checkmark-circle-02'"
+        ></span>
+        <span class="truncate" :text="formatModeBadge(run)"></span>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-1.5 items-center">
+      <span class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-surface" :text="run.model"></span>
 
       <span
-        class="px-2.5 py-0.5 font-medium text-xs rounded-full"
+        class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full"
         :class="run.origin === 'chris' ? 'chip-active' : 'chip-surface'"
         :text="run.originLabel"
       ></span>
 
       <span
-        class="flex gap-1 items-center px-2.5 py-0.5 font-mono-code text-xs rounded-full chip-surface"
+        class="flex gap-1 items-center px-2.5 py-0.5 font-mono-code text-xs whitespace-nowrap rounded-full chip-surface"
         :show="Boolean(run.branch)"
       >
-        <span class="text-xs i-hugeicons-git-branch"></span>
+        <span class="shrink-0 text-xs i-hugeicons-git-branch"></span>
         <span :text="run.branch || ''"></span>
       </span>
 
       <span
-        class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-urgent"
+        class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-urgent"
         :show="run.lane === 'urgent'"
         :text="'Returns to ' + run.homeLane"
       ></span>
-    </div>
-
-    <div
-      class="flex gap-2 items-center self-start shrink-0 px-3 py-1 font-medium text-xs rounded-full"
-      :class="run.mode === 'question' ? 'chip-urgent' : run.mode === 'done' ? 'chip-done' : run.mode === 'cli' ? 'chip-semibg' : 'chip-active'"
-    >
-      <span class="mode-spinner" :show="run.mode === 'coding' || run.mode === 'cli'"></span>
-      <span
-        class="shrink-0 text-sm"
-        :class="run.mode === 'coding' ? 'i-hugeicons-source-code' : run.mode === 'cli' ? 'i-hugeicons-command-line' : run.mode === 'question' ? 'i-hugeicons-help-circle' : 'i-hugeicons-checkmark-circle-02'"
-      ></span>
-      <span :text="formatModeBadge(run)"></span>
     </div>
   </div>
 
@@ -52,21 +54,21 @@
       <span class="truncate" :text="run.dir"></span>
     </span>
 
-    <span class="flex gap-1 items-center">
+    <span class="flex gap-1 items-center whitespace-nowrap">
       <span class="text-xs i-hugeicons-git-commit"></span>
       <span :text="run.commitsToday + (run.commitsToday === 1 ? ' commit today' : ' commits today')"></span>
     </span>
 
     <span
-      class="flex gap-1 items-center px-2 py-0.5 font-medium rounded-full"
+      class="flex gap-1 items-center px-2 py-0.5 font-medium whitespace-nowrap rounded-full"
       :class="run.authorOk ? 'chip-done' : 'chip-urgent'"
     >
       <span :class="run.authorOk ? 'i-hugeicons-shield-01 text-xs' : 'i-hugeicons-alert-circle text-xs'"></span>
       <span :text="run.authorOk ? 'glennmichael123' : 'WRONG AUTHOR'"></span>
     </span>
 
-    <span :text="formatAge(run.updatedAt, clockNow())"></span>
-    <span class="font-medium" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
+    <span class="whitespace-nowrap" :text="formatAge(run.updatedAt, clockNow())"></span>
+    <span class="font-medium whitespace-nowrap" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
   </div>
 
   <div class="flex flex-col gap-2 p-3.5 text-sm rounded-xl report-well">
