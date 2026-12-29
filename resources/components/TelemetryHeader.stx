@@ -1,0 +1,73 @@
+<header class="panel-surface rounded-2xl px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <div class="flex items-center gap-3 min-w-0">
+    <div class="chip-semibg w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+      <span class="i-hugeicons-eye text-xl"></span>
+    </div>
+    <div class="min-w-0">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h1 class="text-lg font-semibold tracking-tight ink-primary m-0">Birdseye</h1>
+        <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium">Read-only wallboard</span>
+      </div>
+      <p class="text-xs ink-muted m-0 mt-0.5">Live one-way telemetry across Antigravity, Claude Code, and Codex</p>
+    </div>
+  </div>
+
+  <div class="flex items-center flex-wrap gap-2 text-xs tabular-nums">
+    <div
+      class="rounded-full px-3 py-1.5 font-medium flex items-center gap-2"
+      :class="connected() ? 'chip-done' : 'chip-active'"
+    >
+      <span
+        class="w-2 h-2 rounded-full shrink-0"
+        :class="connected() ? 'dot-live' : 'dot-reconnecting'"
+      ></span>
+      <span :text="connected() ? 'SSE Live' : 'Reconnecting'">SSE Live</span>
+    </div>
+
+    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5">
+      <span class="i-hugeicons-activity-01 text-sm"></span>
+      <span>10-20s cadence</span>
+    </div>
+
+    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5" title="Exact disk usage under ~/.cache/birdseye">
+      <span class="i-hugeicons-hard-drive text-sm"></span>
+      <span>Cache</span>
+      <span class="ink-primary font-semibold" :text="cacheFormatted()">0 B</span>
+    </div>
+
+    <div class="chip-surface rounded-full px-3 py-1.5 font-medium flex items-center gap-1.5">
+      <span class="i-hugeicons-clock-01 text-sm"></span>
+      <span :text="ttlBadge()">Auto-prune >30m</span>
+    </div>
+
+    <div
+      class="chip-urgent rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5"
+      :show="urgentCount() > 0"
+    >
+      <span class="i-hugeicons-alert-circle text-sm"></span>
+      <span :text="urgentCount()">0</span>
+      <span>Urgent</span>
+    </div>
+
+    <div class="chip-semibg rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5">
+      <span class="i-hugeicons-layers-01 text-sm"></span>
+      <span :text="activeCount()">0</span>
+      <span>Active</span>
+    </div>
+
+    <div
+      class="chip-done rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5"
+      :show="doneCount() > 0"
+    >
+      <span class="i-hugeicons-checkmark-circle-02 text-sm"></span>
+      <span :text="doneCount()">0</span>
+      <span>Done</span>
+    </div>
+
+    <div class="chip-strong rounded-full px-3 py-1.5 font-semibold flex items-center gap-1.5">
+      <span class="i-hugeicons-git-commit text-sm"></span>
+      <span :text="commitsToday()">0</span>
+      <span>Commits today</span>
+    </div>
+  </div>
+</header>
