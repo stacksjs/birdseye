@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { clearDiskCache, isDisplayLane, isWorkMode, removeRun } from './cache'
+import { clearDiskCache, clearOverseerNotes, isDisplayLane, isWorkMode, removeOverseerNote, removeRun } from './cache'
 import { inspectGitWorkspace } from './git'
 import {
   atomicWriteFile,
@@ -219,8 +219,8 @@ export function formatStateSummary(state: BirdseyeState): string {
   if (state.overseerNotes.length > 0) {
     lines.push('')
     lines.push(`OVERSEER NOTES (${state.overseerNotes.length}):`)
-    for (const note of state.overseerNotes.slice(0, 5))
-      lines.push(`  - [${note.level.toUpperCase()}] ${note.title} (${note.author}): ${note.body}`)
+    for (const note of state.overseerNotes.slice(0, 10))
+      lines.push(`  - [${note.level.toUpperCase()}] (${note.id}) ${note.title} (${note.author}): ${note.body}`)
   }
 
   if (state.rules.length > 0) {
@@ -249,7 +249,8 @@ Usage:
                   [--run "<id>"] [--throttle 15] [--force]
   birdseye leave [--run "<id>"] [--app "<name>"] [--dir "<path>"] [--model "<model>"] [--port 4199]
   birdseye state [--json] [--port 4199]
-  birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"]
+  birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"] [--replace]
+  birdseye note remove <note-id> | clear [--level info|warn|urgent|done]
   birdseye suggest [--run "<id>" | --app "<name>"] --summary "<short summary>" --prompt "<prompt or ->" [--prompt-file "<path>"] [--author "<name>"]
   birdseye rules list | add "<text>" [--category git|commits|stack|workflow|general] | remove <id>
   birdseye clean [--port 4199]
@@ -449,8 +450,65 @@ async function handleState(flags: Record<string, string | boolean>): Promise<num
   }
 }
 
-async function handleNote(flags: Record<string, string | boolean>): Promise<number> {
+async function handleNote(positionals: string[], flags: Record<string, string | boolean>): Promise<number> {
   const port = portFlag(flags)
+  const subcommand = positionals[0]?.trim()
+
+  if (subcommand === 'remove' || subcommand === 'rm' || subcommand === 'delete' || subcommand === 'done' || subcommand === 'resolve') {
+    const noteId = positionals[1]?.trim() || stringFlag(flags, 'id')?.trim()
+    if (!noteId) {
+      process.stderr.write('birdseye note remove requires a note ID\n')
+      return 1
+    }
+    try {
+      const res = await fetchJson(
+        `${baseUrl(port)}/api/overseer/${encodeURIComponent(noteId)}`,
+        { method: 'DELETE' },
+        API_TIMEOUT_MS,
+      )
+      if (res.ok) {
+        writeOut(`Removed overseer note ${noteId}`)
+        return 0
+      }
+      if (res.status === 404) {
+        process.stderr.write(`Overseer note not found: ${noteId}\n`)
+        return 1
+      }
+    }
+    catch {
+      // Fall back to local cache removal when server is offline
+    }
+    const removed = removeOverseerNote(noteId)
+    if (!removed) {
+      process.stderr.write(`Overseer note not found: ${noteId}\n`)
+      return 1
+    }
+    writeOut(`Removed overseer note ${noteId}`)
+    return 0
+  }
+
+  if (subcommand === 'clear') {
+    const rawLevel = stringFlag(flags, 'level')
+    const level: OverseerLevel | undefined = rawLevel === 'info' || rawLevel === 'warn' || rawLevel === 'urgent' || rawLevel === 'done'
+      ? rawLevel
+      : undefined
+    const query = level ? `?level=${encodeURIComponent(level)}` : ''
+    try {
+      const res = await fetchJson(`${baseUrl(port)}/api/overseer${query}`, { method: 'DELETE' }, API_TIMEOUT_MS)
+      if (res.ok && res.data && typeof res.data === 'object') {
+        const count = Number((res.data as { removedCount?: number }).removedCount ?? 0)
+        writeOut(`Cleared ${count} overseer note${count === 1 ? '' : 's'}${level ? ` (${level})` : ''}.`)
+        return 0
+      }
+    }
+    catch {
+      // Fall back to local clear when server is offline
+    }
+    const count = clearOverseerNotes(level)
+    writeOut(`Cleared ${count} overseer note${count === 1 ? '' : 's'}${level ? ` (${level})` : ''}.`)
+    return 0
+  }
+
   const title = stringFlag(flags, 'title')?.trim()
   const body = stringFlag(flags, 'body')?.trim()
   const rawLevel = stringFlag(flags, 'level')
@@ -458,9 +516,10 @@ async function handleNote(flags: Record<string, string | boolean>): Promise<numb
     ? rawLevel
     : 'info'
   const author = stringFlag(flags, 'author')?.trim() || 'Overseer'
+  const replace = boolFlag(flags, 'replace')
 
   if (!title || !body) {
-    process.stderr.write('birdseye note requires --title "..." and --body "..."\n')
+    process.stderr.write('birdseye note requires --title "..." and --body "..." (or subcommand: remove <id> | clear)\n')
     return 1
   }
 
@@ -470,7 +529,7 @@ async function handleNote(flags: Record<string, string | boolean>): Promise<numb
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level, title, body, author }),
+        body: JSON.stringify({ level, title, body, author, replace }),
       },
       API_TIMEOUT_MS,
     )
@@ -719,7 +778,7 @@ export async function runCli(argv: string[]): Promise<number> {
     case 'state':
       return handleState(flags)
     case 'note':
-      return handleNote(flags)
+      return handleNote(positionals.slice(1), flags)
     case 'suggest':
       return handleSuggest(flags)
     case 'rules':

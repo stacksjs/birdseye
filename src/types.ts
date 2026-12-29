@@ -136,6 +136,7 @@ export interface OverseerNotePayload {
   author?: string
   title: string
   body: string
+  replace?: boolean
 }
 
 export interface SuggestPayload {

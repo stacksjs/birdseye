@@ -8,9 +8,11 @@ import {
   applyReport,
   attachSuggestion,
   clearDiskCache,
+  clearOverseerNotes,
   clearSuggestion,
   getBirdseyeState,
   pruneExpiredCache,
+  removeOverseerNote,
   removeRun,
 } from './cache'
 import { fetchGitHubCommitsToday } from './github'
@@ -21,6 +23,7 @@ import type {
   BirdseyeState,
   CreateRulePayload,
   LeavePayload,
+  OverseerLevel,
   OverseerNotePayload,
   PruneResult,
   ReportPayload,
@@ -259,7 +262,32 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const note = addOverseerNote(payload)
         const nextState = getCurrentState()
         sseHub.broadcast('state', nextState)
-        return jsonResponse({ ok: true, note }, 201)
+        return jsonResponse({ ok: true, note, overseerNotes: nextState.overseerNotes }, 201)
+      }
+
+      if (method === 'DELETE' && pathname === '/api/overseer') {
+        const rawLevel = url.searchParams.get('level')?.trim()
+        const level: OverseerLevel | undefined = rawLevel === 'info' || rawLevel === 'warn' || rawLevel === 'urgent' || rawLevel === 'done'
+          ? rawLevel
+          : undefined
+        const removedCount = clearOverseerNotes(level)
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, removedCount, overseerNotes: nextState.overseerNotes })
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/overseer/')) {
+        const noteId = decodeURIComponent(pathname.slice('/api/overseer/'.length)).trim()
+        if (!noteId)
+          return jsonResponse({ ok: false, error: 'Note ID is required' }, 400)
+
+        const removed = removeOverseerNote(noteId)
+        if (!removed)
+          return jsonResponse({ ok: false, error: `Overseer note not found: ${noteId}` }, 404)
+
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, removed, overseerNotes: nextState.overseerNotes })
       }
 
       if (method === 'POST' && pathname === '/api/suggest') {

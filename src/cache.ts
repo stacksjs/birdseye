@@ -310,10 +310,36 @@ export function addOverseerNote(input: OverseerNotePayload, now = Date.now()): O
     body,
   }
 
-  const notes = readOverseerNotes()
+  const notes = input.replace ? [] : readOverseerNotes()
   notes.unshift(note)
   atomicWriteFile(getOverseerFile(), JSON.stringify(notes.slice(0, MAX_OVERSEER_NOTES), null, 2))
   return note
+}
+
+export function removeOverseerNote(id: string): OverseerNote | null {
+  const targetId = id.trim()
+  if (!targetId)
+    return null
+  const notes = readOverseerNotes()
+  const found = notes.find(n => n.id === targetId) ?? null
+  if (!found)
+    return null
+  const remaining = notes.filter(n => n.id !== targetId)
+  atomicWriteFile(getOverseerFile(), JSON.stringify(remaining, null, 2))
+  return found
+}
+
+export function clearOverseerNotes(level?: OverseerLevel): number {
+  const notes = readOverseerNotes()
+  if (notes.length === 0)
+    return 0
+  const remaining = level && OVERSEER_LEVELS.has(level)
+    ? notes.filter(n => n.level !== level)
+    : []
+  const removedCount = notes.length - remaining.length
+  if (removedCount > 0)
+    atomicWriteFile(getOverseerFile(), JSON.stringify(remaining, null, 2))
+  return removedCount
 }
 
 export function applyReport(payload: ReportPayload, now = Date.now()): { run: AgentRun, event: IngestEvent } {
