@@ -152,6 +152,39 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     })
     expect(noteRes.status).toBe(201)
 
+    // Overseer AI suggestion attachment + clearing
+    const badSuggest = await fetch(`${serverHandle.url}/api/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId: 'srv-test-run', summary: '' }),
+    })
+    expect(badSuggest.status).toBe(400)
+
+    const missingSuggest = await fetch(`${serverHandle.url}/api/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId: 'does-not-exist', summary: 'Next task', prompt: '/report bg\nDo next.' }),
+    })
+    expect(missingSuggest.status).toBe(404)
+
+    const suggestRes = await fetch(`${serverHandle.url}/api/suggest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        runId: 'srv-test-run',
+        author: 'Antigravity Neon',
+        summary: 'Ship SSE retry tests',
+        prompt: '/report active\nAdd reconnect backoff tests.',
+      }),
+    })
+    expect(suggestRes.status).toBe(200)
+    const suggested = await suggestRes.json()
+    expect(suggested.run.suggestion.summary).toBe('Ship SSE retry tests')
+
+    const clearSuggestRes = await fetch(`${serverHandle.url}/api/suggest/srv-test-run`, { method: 'DELETE' })
+    expect(clearSuggestRes.status).toBe(200)
+    expect((await clearSuggestRes.json()).run.suggestion).toBeNull()
+
     // Rules list, create, delete, and 404
     const rulesRes = await fetch(`${serverHandle.url}/api/rules`)
     expect(rulesRes.status).toBe(200)

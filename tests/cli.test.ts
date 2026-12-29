@@ -430,6 +430,52 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
       'All parallel workers are progressing cleanly.',
     ])).toBe(0)
 
+    // Report a done card and attach an AI suggestion via birdseye suggest
+    const doneDir = join(tempRoot, 'done-work')
+    mkdirSync(doneDir, { recursive: true })
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      doneDir,
+      '--run',
+      'done-suggest-card',
+      '--lane',
+      'bg',
+      '--mode',
+      'done',
+      '--app',
+      'stacks',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Completed wave 1',
+      '--next',
+      'Waiting for next prompt',
+    ])).toBe(0)
+
+    const promptPath = join(tempRoot, 'next-prompt.txt')
+    writeFileSync(promptPath, '/report bg\nNarrow core/queue types and run bun test.\n')
+    expect(await runCli([
+      'suggest',
+      '--port',
+      portStr,
+      '--run',
+      'done-suggest-card',
+      '--author',
+      'Overseer Neon',
+      '--summary',
+      'Narrow core/queue types',
+      '--prompt-file',
+      promptPath,
+    ])).toBe(0)
+
+    const withSuggestion = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(withSuggestion.totals.suggestionsReady).toBe(1)
+    expect(withSuggestion.runs[0].suggestion.summary).toBe('Narrow core/queue types')
+    expect(formatStateSummary(withSuggestion)).toContain('AI suggestion: Narrow core/queue types')
+
     expect(await runCli([
       'rules',
       'add',

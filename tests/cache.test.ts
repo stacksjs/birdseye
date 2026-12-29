@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import {
   addOverseerNote,
   applyReport,
+  attachSuggestion,
   clearDiskCache,
+  clearSuggestion,
   formatBytes,
   getBirdseyeState,
   getCacheStats,
@@ -216,6 +218,68 @@ describe('Zero-button lane and mode state machine', () => {
     expect(step6.run.homeLane).toBe('semibg')
     expect(step6.run.mode).toBe('coding')
     expect(step6.run.startedAt).toBe(t0)
+  })
+
+  it('attaches Overseer AI suggestion to done cards, floats them first, and auto-clears when agent resumes', () => {
+    const t0 = 1_700_000_000_000
+    applyReport({
+      runId: 'stacks-done',
+      lane: 'bg',
+      mode: 'done',
+      app: 'stacks',
+      model: 'Antigravity Neon',
+      done: 'Finished core/maps',
+      next: 'Waiting for next prompt',
+    }, t0)
+    applyReport({
+      runId: 'home-done',
+      lane: 'bg',
+      mode: 'done',
+      app: 'home',
+      model: 'Codex',
+      done: 'Finished compat sweep',
+      next: 'Waiting for next prompt',
+    }, t0 + 5_000)
+
+    const attached = attachSuggestion({
+      app: 'stacks',
+      author: 'Antigravity Neon',
+      summary: 'Tighten core/events union types',
+      prompt: '/report bg\nNarrow any types in core/events and run bun test.',
+    }, t0 + 6_000)
+    expect(attached).not.toBeNull()
+    expect(attached!.run.id).toBe('stacks-done')
+    expect(attached!.run.suggestion?.summary).toBe('Tighten core/events union types')
+
+    // Even if home-done gets a newer done ping, stacks-done with suggestion floats first in done lane
+    applyReport({
+      runId: 'home-done',
+      mode: 'done',
+      done: 'Still idle',
+    }, t0 + 10_000)
+    const state = getBirdseyeState(listRules(), t0 + 11_000)
+    expect(state.totals.suggestionsReady).toBe(1)
+    expect(state.runs[0]?.id).toBe('stacks-done')
+
+    // Resuming coding auto-clears the queued suggestion
+    const resumed = applyReport({
+      runId: 'stacks-done',
+      mode: 'coding',
+      modeDetail: 'core/events',
+      done: 'Started narrowing core/events',
+      next: 'Run typecheck',
+    }, t0 + 15_000)
+    expect(resumed.run.lane).toBe('bg')
+    expect(resumed.run.suggestion).toBeNull()
+
+    // Manual clearSuggestion works on an existing run
+    attachSuggestion({
+      runId: 'home-done',
+      summary: 'Check win32 path oracle',
+      prompt: '/report bg\nInspect win32 path oracle.',
+    }, t0 + 16_000)
+    const cleared = clearSuggestion('home-done', t0 + 17_000)
+    expect(cleared?.suggestion).toBeNull()
   })
 })
 

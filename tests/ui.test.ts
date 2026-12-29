@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { applyReport, resetPruneMeta } from '../src/cache'
+import { applyReport, attachSuggestion, resetPruneMeta } from '../src/cache'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..')
@@ -57,15 +57,21 @@ describe('STX wallboard rendering and ts-css integration', () => {
     applyReport({
       runId: 'ui-smoke-run',
       lane: 'active',
-      mode: 'coding',
-      modeDetail: 'views/index.stx',
+      mode: 'done',
+      modeDetail: 'Turn done - idle',
       app: 'birdseye',
       dir: '~/Documents/Projects/birdseye',
       model: 'Antigravity Neon',
       done: 'Wired wallboard view',
-      next: 'Verify UI render',
+      next: 'Waiting for next prompt',
       commitsToday: 5,
       authorOk: true,
+    })
+    attachSuggestion({
+      runId: 'ui-smoke-run',
+      author: 'Antigravity Neon',
+      summary: 'Run final visual check',
+      prompt: '/report active\nInspect the Done tab prompt card.',
     })
 
     serverHandle = createBirdseyeServer({ port: 0, pruneIntervalMs: 0, keepaliveMs: 0 })
@@ -100,6 +106,11 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('.i-hugeicons-tick-02')
     expect(html).toContain('.i-hugeicons-arrow-right-01')
     expect(html).toContain('.i-hugeicons-alert-circle')
+    expect(html).toContain('Overseer prompt ready')
+    expect(html).toContain('Run final visual check')
+    expect(html).toContain('data-copy-prompt="true"')
+    expect(html).toContain('.i-hugeicons-copy-01')
+    expect(html).toContain('.i-hugeicons-sparkles')
     expect(html).toContain('.i-hugeicons-minus-sign-circle')
 
     // Verify rendered DOM markup has only read-only status filter buttons, zero inputs/forms/SVGs/em-dashes
@@ -108,8 +119,8 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(5)
-    expect(buttons.every(tag => tag.includes('data-filter-lane='))).toBe(true)
+    expect(buttons.length).toBe(6)
+    expect(buttons.every(tag => tag.includes('data-filter-lane=') || tag.includes('data-copy-prompt='))).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
     expect(/<svg\b/i.test(markupOnly)).toBe(false)
@@ -143,7 +154,7 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
     for (const filePath of stxFiles) {
       const source = readFileSync(filePath, 'utf8')
       const buttons = source.match(/<button\b[^>]*>/gi) ?? []
-      expect(buttons.every(tag => tag.includes('data-filter-lane='))).toBe(true)
+      expect(buttons.every(tag => tag.includes('data-filter-lane=') || tag.includes('data-copy-prompt='))).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)
       expect(/\bborder(?:-(?:0|2|4|8|t|r|b|l|x|y|solid|dashed|dotted|[a-z]+-\d+))?\b/.test(source)).toBe(false)
