@@ -32,6 +32,7 @@ Read every active, urgent, and idle card (`id`, `app`, `dir`, `branch`, `model`,
 When the user invokes **`/oversee suggest`** (or asks what to do next for idle/`done` agents):
 
 1. Inspect each target `done` card's `id`, `app`, `dir`, `homeLane`, `done`, and `commitsToday`, plus all persistent rules from `birdseye rules list`.
+   - Skip any `done` card that clearly has active work running in the same `dir` or is still waiting on an in-flight background build/test/CI task (do not treat a busy workspace as idle).
 2. For each target `done` card, craft a concrete, high-leverage, ready-to-paste prompt that MUST embed:
    - The appropriate `/report <homeLane>` prefix (or `/report active`, `/report semibg`, `/report bg` matching the priority).
    - All relevant standing rules from `birdseye rules list`.

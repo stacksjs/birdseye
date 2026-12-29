@@ -394,6 +394,58 @@ describe('Zero-button lane and mode state machine', () => {
     const cleared = clearSuggestion('home-done', t0 + 17_000)
     expect(cleared?.suggestion).toBeNull()
   })
+
+  it('refuses premature done when tasks are still running and retires stale done duplicates in the same dir', () => {
+    const t0 = 1_700_000_000_000
+
+    // Premature done while detail says running tests -> kept in homeLane as cli
+    const premature = applyReport({
+      runId: 'home-running',
+      lane: 'bg',
+      mode: 'done',
+      modeDetail: 'Running bun-node-wave7.test.ts',
+      app: 'home',
+      dir: '~/Documents/Projects/home',
+      model: 'Antigravity',
+      done: 'Updated 6 files',
+      next: 'Running tests before rebuilding zig-out/bin/home',
+    }, t0)
+    expect(premature.run.lane).toBe('bg')
+    expect(premature.run.mode).toBe('cli')
+
+    // Stale done card in same directory is automatically retired once an active worker runs there
+    applyReport({
+      runId: 'home-stale-done',
+      lane: 'semibg',
+      mode: 'done',
+      modeDetail: 'Turn done - idle',
+      app: 'home',
+      dir: '~/Documents/Projects/home',
+      model: 'Antigravity Neon',
+      commitsToday: 4,
+      done: 'Earlier session finished',
+      next: 'Waiting for next prompt',
+    }, t0 + 1_000)
+    expect(readRuns().some(r => r.id === 'home-stale-done')).toBe(true)
+
+    applyReport({
+      runId: 'home-active-worker',
+      lane: 'bg',
+      mode: 'coding',
+      modeDetail: 'Wave 7 implementation',
+      app: 'home',
+      dir: '~/Documents/Projects/home',
+      model: 'Antigravity',
+      done: 'Scoped Wave 7',
+      next: 'Implement Bun.redis',
+    }, t0 + 2_000)
+
+    const remainingIds = readRuns().map(r => r.id)
+    expect(remainingIds).not.toContain('home-stale-done')
+    expect(remainingIds).toContain('home-active-worker')
+    // Preserves the 4 commits from the retired done card
+    expect(getBirdseyeState(listRules(), t0 + 3_000).totals.commitsToday).toBe(4)
+  })
 })
 
 describe('30-minute auto-pruner and persistent standing rules', () => {

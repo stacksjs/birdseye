@@ -24,6 +24,7 @@ If the user did **not** invoke `/report` in this conversation, do not run `birds
   - Optionally pass `--origin-label` (for example `"Chris P1"`, `"Chris HQ"`, or `"Self"`).
 - **Model**:
   - Pass your clean human-readable model label with `--model` (for example `"Antigravity Neon"`, `"Claude Opus"`, `"Claude Sonnet"`, `"Codex"`, or `"Gemini Flash"`).
+  - Always reuse the **exact same** `--model` string on every call in the session so you update one card instead of splitting into duplicate cards.
 
 Remember your chosen `--lane`, `--origin`, and `--model` for the entire session so follow-up pings update the same card automatically.
 
@@ -72,7 +73,7 @@ birdseye report \
 
 ### C. Switching Between Coding and CLI / Background Scripts
 
-Whenever you start tests, builds, typechecks, linters, migrations, or long shell commands, immediately report `--mode cli` (this bypasses the 15s throttle automatically):
+Whenever you start tests, builds, typechecks, linters, migrations, or long/async background shell commands (including when you yield a turn to wait for a running background task or subagent), immediately report `--mode cli` (this bypasses the 15s throttle automatically):
 
 ```bash
 birdseye report \
@@ -85,6 +86,8 @@ birdseye report \
 ```
 
 When you return to editing files, switch back to `--mode coding --detail "<file or area>"` (also bypasses throttle).
+
+**CRITICAL**: Yielding a turn while a background task (`1 task running`), build, test runner, or subagent is still running is **NOT** done. Keep your card in `--mode cli` or `--mode coding` until EVERY task finishes!
 
 ### D. Asking the User a Question or Hitting a Blocker (Urgent / Red)
 
@@ -115,7 +118,9 @@ birdseye report \
 
 ### F. End of Turn (Completely Done / Green)
 
-As your final action before sending your closing reply, mark your turn completely done so your card moves to **Turn Done - Ready for Next Prompt (Calm Soft Green)**:
+**ONLY** when ALL background tasks, builds, test suites, subagents, and checklist steps are 100% finished and you are completely idle waiting for the user's next prompt, run `--mode done` as your final action before sending your closing reply:
+
+- **NEVER** send `--mode done` if any background command (`1 task running`), subagent, build, test, or pending checklist step (`1/5 steps`) is still in flight. Keep reporting `--mode cli` or `--mode coding` instead.
 
 ```bash
 birdseye report \

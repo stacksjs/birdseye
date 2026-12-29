@@ -342,6 +342,51 @@ export function clearOverseerNotes(level?: OverseerLevel): number {
   return removedCount
 }
 
+function looksLikeRunningTask(detail: string | undefined, next: string | undefined): boolean {
+  const cleanDetail = (detail ?? '').trim()
+  const cleanNext = (next ?? '').trim()
+
+  if (
+    cleanDetail
+    && !/\b(?:done|idle|complete|completed|finished)\b/i.test(cleanDetail)
+    && /\b(?:running|building|rebuilding|testing|compiling|verifying|watching|polling|in progress|executing)\b/i.test(cleanDetail)
+  ) {
+    return true
+  }
+
+  if (
+    cleanNext
+    && /^(?:running|rebuilding|building|testing|verifying|watching|waiting\s+(?:for|on)\s+(?:background|build|test|tests|zig|bun|ci|runner|task|tasks|subagent|command))/i.test(cleanNext)
+  ) {
+    return true
+  }
+
+  return false
+}
+
+function retireStaleDoneRunsForDir(dir: string, app: string, activeRunId: string, now: number): void {
+  if (!dir)
+    return
+  const normalizedApp = app.trim().toLowerCase()
+  for (const other of readRuns()) {
+    if (other.id === activeRunId)
+      continue
+    if (other.dir === dir && other.app.trim().toLowerCase() === normalizedApp && other.lane === 'done') {
+      if (other.commitsToday > 0)
+        recordRepoCommitsToday(other.dir || other.app, other.commitsToday, now)
+      const filePath = join(getRunsDir(), `${sanitizeSlug(other.id)}.json`)
+      try {
+        if (existsSync(filePath))
+          unlinkSync(filePath)
+      }
+      catch {
+        // Ignore already-removed file
+      }
+      removeThrottleEntry(other.id)
+    }
+  }
+}
+
 export function applyReport(payload: ReportPayload, now = Date.now()): { run: AgentRun, event: IngestEvent } {
   const rawDir = payload.dir?.trim() || process.cwd()
   const dir = shortenHomePath(rawDir)
@@ -371,11 +416,21 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     blocking = incomingBlocking || existing?.blocking || 'Waiting on your reply'
     modeDetail = rawDetail || 'Waiting on your reply'
   }
-  else if (payload.mode === 'done' || payload.lane === 'done') {
+  else if (
+    (payload.mode === 'done' || payload.lane === 'done')
+    && !looksLikeRunningTask(rawDetail, payload.next)
+  ) {
     mode = 'done'
     lane = 'done'
     blocking = incomingBlocking
     modeDetail = rawDetail || 'Turn done - idle'
+  }
+  else if (payload.mode === 'done' || payload.lane === 'done') {
+    // Guardrail: agent reported done while detail/next explicitly shows an active running task
+    mode = 'cli'
+    lane = homeLane
+    blocking = incomingBlocking
+    modeDetail = rawDetail || 'Running task'
   }
   else {
     mode = payload.mode === 'cli' ? 'cli' : 'coding'
@@ -431,6 +486,8 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   ensureDir(getRunsDir())
   atomicWriteFile(join(getRunsDir(), `${id}.json`), JSON.stringify(run, null, 2))
   recordRepoCommitsToday(run.dir || run.app, run.commitsToday, now)
+  if (run.lane !== 'done')
+    retireStaleDoneRunsForDir(run.dir, run.app, run.id, now)
 
   let summary: string
   if (mode === 'question') {
