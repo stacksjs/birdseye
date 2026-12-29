@@ -1,0 +1,183 @@
+<script server>
+defineClientPayload({ initialState })
+</script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Birdseye - Realtime AI Agent Wallboard</title>
+  @appearanceBootstrap({ storageKey: 'birdseye-appearance', colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' } })
+  <link rel="stylesheet" href="/styles/birdseye.css">
+</head>
+<body>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col gap-6">
+    <TelemetryHeader />
+
+    <section
+      class="panel-surface rounded-2xl px-6 py-10 flex flex-col items-center text-center gap-3"
+      :show="totalRuns() === 0"
+    >
+      <div class="chip-semibg w-12 h-12 rounded-2xl flex items-center justify-center">
+        <span class="i-hugeicons-eye text-2xl"></span>
+      </div>
+      <h2 class="text-base font-semibold ink-primary m-0">Quiet skies - no agents reporting yet</h2>
+      <p class="text-sm ink-secondary max-w-xl m-0 leading-relaxed">
+        Birdseye is strictly opt-in. Invoke a reporting skill inside any Antigravity, Claude Code, or Codex session to stream live cards here automatically.
+      </p>
+      <div class="flex items-center justify-center flex-wrap gap-2 mt-1 text-xs font-mono-code">
+        <span class="chip-active rounded-full px-3 py-1">/report active</span>
+        <span class="chip-semibg rounded-full px-3 py-1">/report semibg</span>
+        <span class="chip-bg rounded-full px-3 py-1">/report bg</span>
+        <span class="chip-surface rounded-full px-3 py-1">/oversee (optional)</span>
+      </div>
+    </section>
+
+    <div class="flex flex-col gap-6" :show="totalRuns() > 0">
+      <LaneSection
+        title="Needs Immediate Attention"
+        subtitle="Waiting on your reply - returns automatically once answered"
+        runsExpr="urgentRuns()"
+        dotClass="dot-urgent"
+        headingClass="ink-urgent"
+        countChipClass="chip-urgent"
+        gridClass="grid grid-cols-1 gap-4"
+      />
+
+      <LaneSection
+        title="Active & QA"
+        subtitle="/report active"
+        runsExpr="activeRuns()"
+        dotClass="dot-active"
+        headingClass="ink-active"
+        countChipClass="chip-active"
+        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
+      />
+
+      <LaneSection
+        title="Semi-Background"
+        subtitle="/report semibg"
+        runsExpr="semibgRuns()"
+        dotClass="dot-semibg"
+        headingClass="ink-semibg"
+        countChipClass="chip-semibg"
+        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
+      />
+
+      <LaneSection
+        title="Background"
+        subtitle="/report bg"
+        runsExpr="bgRuns()"
+        dotClass="dot-bg"
+        headingClass="ink-bg"
+        countChipClass="chip-bg"
+        gridClass="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
+      />
+
+      <LaneSection
+        title="Turn Done - Ready for Next Prompt"
+        subtitle="Completed turns waiting for your next instruction"
+        runsExpr="doneRuns()"
+        dotClass="dot-done"
+        headingClass="ink-done"
+        countChipClass="chip-done"
+        gridClass="grid grid-cols-1 lg:grid-cols-2 gap-4"
+      />
+    </div>
+
+    <BottomPanels />
+  </main>
+
+  <script client>
+    const board = state(initialState)
+    const connected = state(true)
+    const clockNow = state(Date.now())
+
+    useColorMode({ storageKey: 'birdseye-appearance' })
+
+    const totalRuns = derived(() => board().runs.length)
+    const urgentRuns = derived(() => board().runs.filter(r => r.lane === 'urgent'))
+    const activeRuns = derived(() => board().runs.filter(r => r.lane === 'active'))
+    const semibgRuns = derived(() => board().runs.filter(r => r.lane === 'semibg'))
+    const bgRuns = derived(() => board().runs.filter(r => r.lane === 'bg'))
+    const doneRuns = derived(() => board().runs.filter(r => r.lane === 'done'))
+
+    const overseerNotes = derived(() => board().overseerNotes)
+    const recentEvents = derived(() => board().events.slice(0, 30))
+    const standingRules = derived(() => board().rules)
+
+    const cacheFormatted = derived(() => board().cache.formatted)
+    const ttlBadge = derived(() => 'Auto-prune >' + board().cache.ttlMinutes + 'm')
+    const activeCount = derived(() => board().totals.active)
+    const urgentCount = derived(() => board().totals.urgent)
+    const doneCount = derived(() => board().totals.done)
+    const commitsToday = derived(() => board().totals.commitsToday)
+
+    function formatModeBadge(run) {
+      if (run.mode === 'coding')
+        return 'Coding - ' + run.modeDetail
+      if (run.mode === 'cli')
+        return 'CLI - ' + run.modeDetail
+      if (run.mode === 'question')
+        return run.modeDetail || 'Waiting on your reply'
+      return run.modeDetail || 'Turn done - idle'
+    }
+
+    function formatAge(ts, nowMs) {
+      const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000))
+      if (diffSec < 10)
+        return 'just now'
+      if (diffSec < 60)
+        return diffSec + 's ago'
+      const diffMin = Math.floor(diffSec / 60)
+      if (diffMin < 60)
+        return diffMin + 'm ago'
+      const diffHr = Math.floor(diffMin / 60)
+      return diffHr + 'h ago'
+    }
+
+    function formatTtl(run, nowMs) {
+      const ttlMin = board().cache.ttlMinutes || 30
+      const ttlMs = ttlMin * 60 * 1000
+      const remainingMin = Math.max(0, Math.ceil((ttlMs - (nowMs - run.updatedAt)) / 60000))
+      if (run.lane === 'done')
+        return 'Prompt again - prunes in ' + remainingMin + 'm'
+      return 'TTL ' + remainingMin + 'm'
+    }
+
+    function formatClockTime(ts) {
+      return new Date(ts).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      })
+    }
+
+    useEventSource('/api/stream', {
+      events: ['state', 'prune'],
+      parse: true,
+      pauseWhenHidden: false,
+      maxRetries: 1000,
+      retryDelay: 1500,
+      onOpen: () => {
+        connected.set(true)
+      },
+      onError: () => {
+        connected.set(false)
+      },
+      onMessage: (payload) => {
+        if (payload && Array.isArray(payload.runs)) {
+          board.set(payload)
+          connected.set(true)
+          clockNow.set(Date.now())
+        }
+      },
+    })
+
+    useInterval(() => {
+      clockNow.set(Date.now())
+    }, 15000)
+  </script>
+</body>
+</html>

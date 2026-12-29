@@ -1,0 +1,101 @@
+<section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+  <div class="panel-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="i-hugeicons-sparkles ink-semibg text-base"></span>
+        <h2 class="text-sm font-semibold ink-primary m-0">Overseer Summary</h2>
+      </div>
+      <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums" :text="overseerNotes().length">0</span>
+    </div>
+
+    <p class="text-xs ink-muted m-0 py-2" :show="overseerNotes().length === 0">
+      No active /oversee agent - managing solo
+    </p>
+
+    <div class="flex flex-col gap-2.5" :show="overseerNotes().length > 0">
+      <div
+        class="report-well rounded-xl p-3 flex flex-col gap-1.5"
+        :for="note in overseerNotes()"
+        :key="note.id"
+      >
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 min-w-0">
+            <span
+              class="rounded-full px-2 py-0.5 text-xs font-semibold uppercase"
+              :class="note.level === 'urgent' ? 'chip-urgent' : note.level === 'warn' ? 'chip-active' : note.level === 'done' ? 'chip-done' : 'chip-semibg'"
+              :text="note.level"
+            ></span>
+            <span class="text-xs font-semibold ink-primary truncate" :text="note.title"></span>
+          </div>
+          <span class="text-xs ink-muted tabular-nums" :text="formatAge(note.ts, clockNow())"></span>
+        </div>
+        <p class="text-xs ink-secondary m-0 leading-relaxed break-words" :text="note.body"></p>
+        <span class="text-xs ink-muted" :text="note.author"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="i-hugeicons-radio-01 ink-done text-base"></span>
+        <h2 class="text-sm font-semibold ink-primary m-0">Live One-Way Ingest</h2>
+      </div>
+      <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums" :text="recentEvents().length">0</span>
+    </div>
+
+    <p class="text-xs ink-muted m-0 py-2" :show="recentEvents().length === 0">
+      Waiting for opt-in /report pings on POST /api/report
+    </p>
+
+    <div class="flex flex-col gap-2 max-h-72 overflow-y-auto" :show="recentEvents().length > 0">
+      <div
+        class="report-well rounded-xl px-3 py-2 flex items-start gap-2.5 text-xs font-mono-code"
+        :for="evt in recentEvents()"
+        :key="evt.id"
+      >
+        <span
+          class="w-2 h-2 rounded-full mt-1.5 shrink-0"
+          :class="evt.lane === 'urgent' ? 'dot-urgent' : evt.lane === 'active' ? 'dot-active' : evt.lane === 'semibg' ? 'dot-semibg' : evt.lane === 'done' ? 'dot-done' : 'dot-bg'"
+        ></span>
+        <div class="min-w-0 flex-1 flex flex-col gap-0.5">
+          <div class="flex items-center gap-2 flex-wrap tabular-nums">
+            <span class="ink-muted" :text="formatClockTime(evt.ts)"></span>
+            <span class="font-semibold ink-primary" :text="evt.app"></span>
+            <span class="ink-muted" :text="evt.model"></span>
+          </div>
+          <span class="ink-secondary break-words" :text="evt.summary"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="i-hugeicons-check-list ink-active text-base"></span>
+        <h2 class="text-sm font-semibold ink-primary m-0">Active Standing Rules</h2>
+      </div>
+      <span class="chip-surface rounded-full px-2.5 py-0.5 text-xs font-medium tabular-nums" :text="standingRules().length">0</span>
+    </div>
+
+    <p class="text-xs ink-muted m-0 py-2" :show="standingRules().length === 0">
+      No standing rules configured in ~/.config/birdseye/rules.json
+    </p>
+
+    <div class="flex flex-col gap-2 max-h-72 overflow-y-auto" :show="standingRules().length > 0">
+      <div
+        class="report-well rounded-xl px-3 py-2.5 flex items-start gap-2.5 text-xs"
+        :for="rule in standingRules()"
+        :key="rule.id"
+      >
+        <span
+          class="rounded-full px-2 py-0.5 font-semibold uppercase shrink-0"
+          :class="rule.category === 'git' ? 'chip-urgent' : rule.category === 'commits' ? 'chip-active' : rule.category === 'stack' ? 'chip-semibg' : rule.category === 'workflow' ? 'chip-done' : 'chip-surface'"
+          :text="rule.category"
+        ></span>
+        <span class="ink-secondary leading-relaxed break-words" :text="rule.text"></span>
+      </div>
+    </div>
+  </div>
+</section>
