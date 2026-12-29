@@ -111,11 +111,14 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(/<svg\b/i.test(markupOnly)).toBe(false)
     expect(/[\u2013\u2014]/.test(markupOnly)).toBe(false)
 
-    // Verify optional read-only ?mode=light preview attribute for appearanceBootstrap respectExisting
-    const lightRes = await fetch(`${serverHandle.url}/?mode=light`)
-    expect(lightRes.status).toBe(200)
-    const lightHtml = await lightRes.text()
-    expect(lightHtml).toContain('data-color-mode="light"')
+    // Verify default light mode and optional ?mode=dark / ?mode=system overrides
+    expect(html).toContain('data-color-mode="light"')
+    const darkRes = await fetch(`${serverHandle.url}/?mode=dark`)
+    expect(darkRes.status).toBe(200)
+    expect(await darkRes.text()).toContain('data-color-mode="dark"')
+    const systemRes = await fetch(`${serverHandle.url}/?mode=system`)
+    expect(systemRes.status).toBe(200)
+    expect(await systemRes.text()).toContain('data-color-mode=""')
 
     // Verify theme stylesheet endpoint
     const cssRes = await fetch(`${serverHandle.url}/styles/birdseye.css`)

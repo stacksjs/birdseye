@@ -8,7 +8,7 @@ const htmlColorModeAttr = forcedColorMode || ''
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Birdseye - Realtime AI Agent Wallboard</title>
-  @appearanceBootstrap({ storageKey: 'birdseye-appearance', respectExisting: true, colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' } })
+  @appearanceBootstrap({ storageKey: 'birdseye-appearance', respectExisting: true, colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'light' } })
   <link rel="stylesheet" href="/styles/birdseye.css">
 </head>
 <body>

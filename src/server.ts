@@ -73,7 +73,7 @@ export function getCurrentState(now = Date.now()): BirdseyeState {
 
 export async function renderBoardHtml(
   state = getCurrentState(),
-  forcedColorMode: '' | 'light' | 'dark' = '',
+  forcedColorMode: '' | 'light' | 'dark' = 'light',
 ): Promise<string> {
   if (!existsSync(INDEX_VIEW_PATH))
     throw new Error(`Birdseye view template not found: ${INDEX_VIEW_PATH}`)
@@ -128,7 +128,11 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
       if (method === 'GET' && pathname === '/') {
         try {
           const rawMode = url.searchParams.get('mode')
-          const forcedColorMode = rawMode === 'light' || rawMode === 'dark' ? rawMode : ''
+          const forcedColorMode: '' | 'light' | 'dark' = rawMode === 'dark'
+            ? 'dark'
+            : rawMode === 'system'
+              ? ''
+              : 'light'
           const html = await renderBoardHtml(getCurrentState(), forcedColorMode)
           return new Response(html, {
             status: 200,
