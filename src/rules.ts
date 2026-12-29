@@ -13,7 +13,7 @@ export const DEFAULT_STANDING_RULES: Array<{ id: string, category: RuleCategory,
   {
     id: 'rule-commit-discipline',
     category: 'commits',
-    text: 'Use conventional commit messages (feat:, fix:, chore:, test:, docs:) and target 3-5 changed files per focused commit. Fast-forward push to origin/main; never force-push.',
+    text: 'Use conventional commit messages (feat:, fix:, chore:, test:, docs:) with agent discretion on commit frequency and file count per commit. Fast-forward push to origin/main; never force-push.',
   },
   {
     id: 'rule-stack-tooling',

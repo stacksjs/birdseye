@@ -77,7 +77,7 @@ On normal `/oversee` check-ins, present your fleet sweep in strict priority orde
 
 ## 4. Standing Rules Management
 
-Whenever the user adds, refines, or removes a standing rule (for example git author identity, 3-5 file commits, conventional commits, STX/ts-css rules, or sequential Mac commands), persist it immediately so future Overseer sessions inherit it automatically:
+Whenever the user adds, refines, or removes a standing rule (for example git author identity, conventional commits, STX/ts-css rules, or sequential Mac commands), persist it immediately so future Overseer sessions inherit it automatically:
 
 ```bash
 birdseye rules list
