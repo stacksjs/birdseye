@@ -68,6 +68,14 @@ birdseye state --json
 birdseye note --level info --author "Antigravity Neon" \
   --title "Morning sweep" --body "All 4 workers healthy; 1 card waiting for review."
 
+# Attach a ready-to-paste next prompt directly onto a Done card (used by /oversee)
+birdseye suggest --app stacks --author "Antigravity Neon" \
+  --summary "Harden core/events type definitions" \
+  --prompt - <<'EOF'
+/report bg
+In ~/Documents/Projects/stacks, narrow remaining any types in core/events and verify with bun test.
+EOF
+
 # Manage persistent standing rules (~/.config/birdseye/rules.json)
 birdseye rules list
 birdseye rules add "Run builds and tests sequentially" --category workflow
@@ -89,6 +97,7 @@ Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
 - `POST /api/overseer` - Append Overseer summary note (30m TTL)
+- `POST /api/suggest`, `DELETE /api/suggest/:runId` - Attach or clear an Overseer AI suggestion and ready-to-paste prompt on a card
 - `GET /api/rules`, `POST /api/rules`, `DELETE /api/rules/:id` - Persistent standing rules API
 - `DELETE /api/cache` - Clear ephemeral disk cache immediately
 - `GET /api/health` - Lightweight health probe

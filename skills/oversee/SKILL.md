@@ -34,11 +34,29 @@ Present your fleet sweep in strict priority order:
 3. **3rd - Active / Semi-BG / BG Health**:
    - Summarize active work, highlight cross-repo dependencies, spot duplicate work across repos, and flag any stalled or drifting workers.
 
-## 3. Single Brain-Dump and Standing Rules Channel
+## 3. Single Brain-Dump, Next-Prompt Delivery on Done Cards, and Standing Rules
 
-Act as the human's single brain-dump intake and rules manager:
+Act as the human's single brain-dump intake, next-prompt dispatcher, and rules manager:
 
-- Whenever the user pastes Chris's messages, Slack updates, priorities, or raw ideas, triage them against live fleet state and draft clean, copy-pasteable prompts targeting the right repos and agents.
+- **Attach next prompts directly onto `done` cards (do NOT dump full prompts in chat!)**:
+  - Whenever the user asks what to do next for idle/`done` agents, pastes priorities/ideas, or asks if you have something in mind for completed cards, push each ready-to-paste prompt straight onto the matching Birdseye card via `birdseye suggest`:
+
+```bash
+birdseye suggest \
+  --run "<run-id>" \
+  --author "<your model label>" \
+  --summary "<short 1-line summary shown as 'AI suggestion: ...'>" \
+  --prompt - <<'EOF'
+/report <bg|semibg|active>
+<complete, ready-to-paste prompt with target dir, scope, standing rules, and verification steps>
+EOF
+```
+
+  - You can also target a card by `--app "<app-name>"` when only one run exists for that repo (it automatically prefers the `done` card).
+  - Only run `birdseye suggest` when the user communicates with you asking what to do next or brainstorming next steps; never spam suggestions unprompted.
+  - Keep your chat reply ultra-short (1-2 lines naming which cards now have ready-to-paste prompts attached on Birdseye) instead of pasting the long prompts into chat.
+  - Once the user copies and pastes the prompt into the worker and the worker resumes (`coding` or `cli`), Birdseye automatically clears the suggestion from that card.
+
 - Whenever the user adds, refines, or removes a standing rule (for example git author identity, 3-5 file commits, conventional commits, STX/ts-css rules, or sequential Mac commands), persist it immediately so future Overseer sessions inherit it automatically:
 
 ```bash
@@ -47,7 +65,7 @@ birdseye rules add "<standing rule text>" --category <git|commits|stack|workflow
 birdseye rules remove <rule-id>
 ```
 
-- Every generated worker prompt MUST automatically embed:
+- Every prompt attached via `birdseye suggest` MUST automatically embed:
   1. The appropriate `/report bg`, `/report semibg`, or `/report active` prefix (plus `chris` or `self` origin when relevant).
   2. All relevant standing rules from `birdseye rules list`.
   3. The exact target directory, concrete task scope, and required verification steps (typecheck, lint, tests, git log identity check).

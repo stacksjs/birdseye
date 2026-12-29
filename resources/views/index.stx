@@ -66,6 +66,27 @@ const htmlColorModeAttr = forcedColorMode || ''
     const clockNow = state(Date.now())
     const selectedLane = state(pickDefaultLane(initialState.runs || []))
     const userPinnedLane = state(false)
+    const copiedId = state('')
+
+    const resetCopied = useTimeout(() => {
+      copiedId.set('')
+    }, 2000)
+    resetCopied.stop()
+
+    async function copyPrompt(run) {
+      if (!run || !run.suggestion || !run.suggestion.prompt)
+        return
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(run.suggestion.prompt)
+          copiedId.set(run.id)
+          resetCopied.start()
+        }
+        catch {
+          // Ignore clipboard permission errors; prompt remains directly selectable
+        }
+      }
+    }
 
     useColorMode(
       forcedColorMode
@@ -99,6 +120,7 @@ const htmlColorModeAttr = forcedColorMode || ''
     const semibgCount = derived(() => semibgRuns().length)
     const bgCount = derived(() => bgRuns().length)
     const doneCount = derived(() => doneRuns().length)
+    const doneSuggestionsCount = derived(() => doneRuns().filter(r => Boolean(r.suggestion)).length)
     const commitsToday = derived(() => board().totals.commitsToday)
 
     function formatModeBadge(run) {
