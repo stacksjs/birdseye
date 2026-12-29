@@ -1,4 +1,5 @@
-import { basename } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { shortenHomePath } from './paths'
 
 export const EXPECTED_GIT_NAME = 'glennmichael123'
@@ -12,6 +13,18 @@ export interface GitWorkspaceInfo {
   commitsToday: number
   authorOk: boolean
   authorIssues: string[]
+}
+
+function hasGitAncestor(startDir: string): boolean {
+  let current = resolve(startDir)
+  while (true) {
+    if (existsSync(join(current, '.git')))
+      return true
+    const parent = dirname(current)
+    if (parent === current)
+      return false
+    current = parent
+  }
 }
 
 function runGit(args: string[], cwd: string): { ok: boolean, stdout: string } {
@@ -104,8 +117,19 @@ export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitW
   const dir = shortenHomePath(cwd)
   const fallbackApp = basename(cwd.replace(/\/+$/, '')) || 'workspace'
 
-  const inside = runGit(['rev-parse', '--is-inside-work-tree'], cwd)
-  if (!inside.ok || inside.stdout !== 'true') {
+  if (!hasGitAncestor(cwd)) {
+    return {
+      isRepo: false,
+      app: fallbackApp,
+      dir,
+      commitsToday: 0,
+      authorOk: true,
+      authorIssues: [],
+    }
+  }
+
+  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+  if (!branchRes.ok) {
     return {
       isRepo: false,
       app: fallbackApp,
@@ -118,11 +142,7 @@ export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitW
 
   const remote = runGit(['remote', 'get-url', 'origin'], cwd)
   const app = (remote.ok && extractRepoNameFromRemote(remote.stdout)) || fallbackApp
-
-  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
-  const branch = branchRes.ok && branchRes.stdout && branchRes.stdout !== 'HEAD'
-    ? branchRes.stdout
-    : undefined
+  const branch = branchRes.stdout && branchRes.stdout !== 'HEAD' ? branchRes.stdout : undefined
 
   const since = localMidnightIso(now)
   const todayRes = runGit(
