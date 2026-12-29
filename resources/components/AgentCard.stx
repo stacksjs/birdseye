@@ -1,12 +1,12 @@
 <article
   class="flex flex-col gap-4 p-5 sm:p-6 w-full rounded-3xl card-enter postit-card"
-  :class="run.lane === 'urgent' ? 'card-urgent' : run.lane === 'active' ? 'card-active' : run.lane === 'semibg' ? 'card-semibg' : run.lane === 'done' ? 'card-done' : 'card-bg'"
+  :class="cardCategory(run) === 'urgent' ? 'card-urgent' : cardCategory(run) === 'cli' ? 'card-cli' : cardCategory(run) === 'done' ? 'card-done' : 'card-active'"
 >
   <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
     <div class="flex flex-wrap gap-2 items-center min-w-0">
       <h3
         class="m-0 font-semibold text-xl tracking-tight"
-        :class="run.lane === 'urgent' ? 'ink-urgent' : run.lane === 'active' ? 'ink-active' : run.lane === 'semibg' ? 'ink-semibg' : run.lane === 'done' ? 'ink-done' : 'ink-bg'"
+        :class="cardCategory(run) === 'urgent' ? 'ink-urgent' : cardCategory(run) === 'cli' ? 'ink-cli' : cardCategory(run) === 'done' ? 'ink-done' : 'ink-active'"
         :text="run.app"
       ></h3>
 

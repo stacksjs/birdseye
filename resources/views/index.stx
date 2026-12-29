@@ -90,44 +90,50 @@ const htmlColorModeAttr = forcedColorMode || ''
   </div>
 
   <script client>
-    const LANE_ORDER = ['urgent', 'active', 'semibg', 'bg', 'done']
-    const LANE_META = {
+    const STATUS_ORDER = ['urgent', 'active', 'cli', 'done']
+    const STATUS_META = {
       urgent: {
-        title: 'Needs Immediate Attention',
+        title: 'Urgent - Needs Immediate Attention',
         subtitle: 'Waiting on your reply - returns automatically once answered',
         emptyTitle: 'No urgent questions right now',
         emptyBody: 'Whenever an agent hits a blocker or asks a question (--mode question), its full-width card pins here automatically.',
       },
       active: {
-        title: 'Active & QA',
-        subtitle: '/report active - focused hands-on work',
-        emptyTitle: 'No active agents reporting yet',
-        emptyBody: 'Invoke /report active in Antigravity, Claude Code, or Codex to focus on active coding or QA cards here.',
+        title: 'Active - Writing Code',
+        subtitle: 'All active coding sessions across /report active, semibg, and bg',
+        emptyTitle: 'No agents actively coding right now',
+        emptyBody: 'Invoke /report in Antigravity, Claude Code, or Codex to stream active coding sessions here.',
       },
-      semibg: {
-        title: 'Semi-Background',
-        subtitle: '/report semibg - check in from time to time',
-        emptyTitle: 'No semi-background agents right now',
-        emptyBody: 'Invoke /report semibg in any session you want to check periodically without interrupting your main focus.',
-      },
-      bg: {
-        title: 'Background',
-        subtitle: '/report bg - quiet background commit streams',
-        emptyTitle: 'No background agents right now',
-        emptyBody: 'Invoke /report bg in autonomous workers so they run calmly in the background while streaming updates here.',
+      cli: {
+        title: 'CLI Mode - Running Background Tasks',
+        subtitle: 'Stopped writing code while running builds, tests, CI checks, or scripts',
+        emptyTitle: 'No agents running CLI tasks right now',
+        emptyBody: 'When an agent switches to running tests, builds, or background commands (--mode cli), its card moves here until finished.',
       },
       done: {
-        title: 'Turn Done - Ready for Next Prompt',
-        subtitle: 'Completed turns waiting for your next instruction',
+        title: 'Done - All Tasks Complete',
+        subtitle: 'All coding and background tasks finished - ready for your next prompt',
         emptyTitle: 'No completed turns waiting yet',
-        emptyBody: 'When an agent finishes a turn (--mode done), its full-width green card lands here so you know to prompt it next.',
+        emptyBody: 'When an agent finishes all coding and background tasks (--mode done), its green card lands here ready for your next prompt.',
       },
     }
 
+    function cardCategory(run) {
+      if (!run)
+        return 'active'
+      if (run.lane === 'urgent' || run.mode === 'question')
+        return 'urgent'
+      if (run.lane === 'done' || run.mode === 'done')
+        return 'done'
+      if (run.mode === 'cli')
+        return 'cli'
+      return 'active'
+    }
+
     function pickDefaultLane(runs) {
-      for (const lane of LANE_ORDER) {
-        if (runs.some(r => r.lane === lane))
-          return lane
+      for (const status of STATUS_ORDER) {
+        if (runs.some(r => cardCategory(r) === status))
+          return status
       }
       return 'active'
     }
@@ -200,19 +206,18 @@ const htmlColorModeAttr = forcedColorMode || ''
     )
 
     function selectLane(lane) {
-      if (LANE_ORDER.includes(lane)) {
+      if (STATUS_ORDER.includes(lane)) {
         userPinnedLane.set(true)
         selectedLane.set(lane)
       }
     }
 
-    const urgentRuns = derived(() => board().runs.filter(r => r.lane === 'urgent'))
-    const activeRuns = derived(() => board().runs.filter(r => r.lane === 'active'))
-    const semibgRuns = derived(() => board().runs.filter(r => r.lane === 'semibg'))
-    const bgRuns = derived(() => board().runs.filter(r => r.lane === 'bg'))
-    const doneRuns = derived(() => board().runs.filter(r => r.lane === 'done'))
-    const filteredRuns = derived(() => board().runs.filter(r => r.lane === selectedLane()))
-    const selectedLaneMeta = derived(() => LANE_META[selectedLane()] || LANE_META.active)
+    const urgentRuns = derived(() => board().runs.filter(r => cardCategory(r) === 'urgent'))
+    const activeCodingRuns = derived(() => board().runs.filter(r => cardCategory(r) === 'active'))
+    const cliModeRuns = derived(() => board().runs.filter(r => cardCategory(r) === 'cli'))
+    const doneRuns = derived(() => board().runs.filter(r => cardCategory(r) === 'done'))
+    const filteredRuns = derived(() => board().runs.filter(r => cardCategory(r) === selectedLane()))
+    const selectedLaneMeta = derived(() => STATUS_META[selectedLane()] || STATUS_META.active)
 
     const overseerNotes = derived(() => board().overseerNotes)
     const recentEvents = derived(() => board().events.slice(0, 30))
@@ -221,9 +226,8 @@ const htmlColorModeAttr = forcedColorMode || ''
     const cacheFormatted = derived(() => board().cache.formatted)
     const ttlBadge = derived(() => 'Auto-prune >' + board().cache.ttlMinutes + 'm')
     const urgentCount = derived(() => urgentRuns().length)
-    const activeLaneCount = derived(() => activeRuns().length)
-    const semibgCount = derived(() => semibgRuns().length)
-    const bgCount = derived(() => bgRuns().length)
+    const activeCodingCount = derived(() => activeCodingRuns().length)
+    const cliModeCount = derived(() => cliModeRuns().length)
     const doneCount = derived(() => doneRuns().length)
     const doneSuggestionsCount = derived(() => doneRuns().filter(r => Boolean(r.suggestion)).length)
     const commitsToday = derived(() => board().totals.commitsToday)
@@ -309,7 +313,7 @@ const htmlColorModeAttr = forcedColorMode || ''
           board.set(payload)
           connected.set(true)
           clockNow.set(Date.now())
-          if (!userPinnedLane() && !payload.runs.some(r => r.lane === selectedLane()) && payload.runs.length > 0)
+          if (!userPinnedLane() && !payload.runs.some(r => cardCategory(r) === selectedLane()) && payload.runs.length > 0)
             selectedLane.set(pickDefaultLane(payload.runs))
         }
       },

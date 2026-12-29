@@ -3,16 +3,16 @@
     <div class="flex flex-wrap gap-2.5 items-center min-w-0">
       <span
         class="shrink-0 h-2.5 w-2.5 rounded-full"
-        :class="selectedLane() === 'urgent' ? 'dot-urgent' : selectedLane() === 'active' ? 'dot-active' : selectedLane() === 'semibg' ? 'dot-semibg' : selectedLane() === 'done' ? 'dot-done' : 'dot-bg'"
+        :class="selectedLane() === 'urgent' ? 'dot-urgent' : selectedLane() === 'active' ? 'dot-active' : selectedLane() === 'cli' ? 'dot-cli' : 'dot-done'"
       ></span>
       <h2
         class="m-0 font-semibold text-base tracking-tight"
-        :class="selectedLane() === 'urgent' ? 'ink-urgent' : selectedLane() === 'active' ? 'ink-active' : selectedLane() === 'semibg' ? 'ink-semibg' : selectedLane() === 'done' ? 'ink-done' : 'ink-bg'"
+        :class="selectedLane() === 'urgent' ? 'ink-urgent' : selectedLane() === 'active' ? 'ink-active' : selectedLane() === 'cli' ? 'ink-cli' : 'ink-done'"
         :text="selectedLaneMeta().title"
       ></h2>
       <span
         class="px-2.5 py-0.5 font-semibold tabular-nums text-xs rounded-full"
-        :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'semibg' ? 'chip-semibg' : selectedLane() === 'done' ? 'chip-done' : 'chip-bg'"
+        :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'cli' ? 'chip-cli' : 'chip-done'"
         :text="filteredRuns().length"
       >0</span>
       <span class="text-xs ink-muted" :text="selectedLaneMeta().subtitle"></span>
@@ -49,7 +49,7 @@
   >
     <div
       class="flex items-center justify-center h-12 w-12 rounded-2xl"
-      :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'semibg' ? 'chip-semibg' : selectedLane() === 'done' ? 'chip-done' : 'chip-bg'"
+      :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'cli' ? 'chip-cli' : 'chip-done'"
     >
       <span class="text-2xl i-hugeicons-eye"></span>
     </div>

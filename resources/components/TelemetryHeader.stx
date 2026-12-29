@@ -68,7 +68,7 @@
     </div>
   </div>
 
-  <nav class="grid gap-2 grid-cols-2 sm:grid-cols-5 p-1.5 rounded-2xl filter-rail" aria-label="Filter agents by status">
+  <nav class="grid gap-2 grid-cols-2 sm:grid-cols-4 p-1.5 rounded-2xl filter-rail" aria-label="Filter agents by status">
     <button
       type="button"
       data-filter-lane="urgent"
@@ -103,51 +103,33 @@
       </span>
       <span
         class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
-        :class="activeLaneCount() > 0 ? 'chip-active' : 'chip-surface'"
-        :text="activeLaneCount()"
+        :class="activeCodingCount() > 0 ? 'chip-active' : 'chip-surface'"
+        :text="activeCodingCount()"
       >0</span>
     </button>
 
     <button
       type="button"
-      data-filter-lane="semibg"
+      data-filter-lane="cli"
       class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
-      :class="selectedLane() === 'semibg' ? 'filter-tab-semibg' : ''"
-      @click="selectLane('semibg')"
+      :class="selectedLane() === 'cli' ? 'filter-tab-cli' : ''"
+      @click="selectLane('cli')"
     >
       <span class="flex gap-2 items-center min-w-0">
-        <span class="shrink-0 h-2 w-2 rounded-full dot-semibg"></span>
-        <span class="truncate">Semi-BG</span>
+        <span class="shrink-0 h-2 w-2 rounded-full dot-cli"></span>
+        <span class="truncate">CLI Mode</span>
       </span>
       <span
         class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
-        :class="semibgCount() > 0 ? 'chip-semibg' : 'chip-surface'"
-        :text="semibgCount()"
-      >0</span>
-    </button>
-
-    <button
-      type="button"
-      data-filter-lane="bg"
-      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
-      :class="selectedLane() === 'bg' ? 'filter-tab-bg' : ''"
-      @click="selectLane('bg')"
-    >
-      <span class="flex gap-2 items-center min-w-0">
-        <span class="shrink-0 h-2 w-2 rounded-full dot-bg"></span>
-        <span class="truncate">Background</span>
-      </span>
-      <span
-        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
-        :class="bgCount() > 0 ? 'chip-bg' : 'chip-surface'"
-        :text="bgCount()"
+        :class="cliModeCount() > 0 ? 'chip-cli' : 'chip-surface'"
+        :text="cliModeCount()"
       >0</span>
     </button>
 
     <button
       type="button"
       data-filter-lane="done"
-      class="flex col-span-2 gap-2 items-center justify-between sm:col-span-1 px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
       :class="selectedLane() === 'done' ? 'filter-tab-done' : ''"
       @click="selectLane('done')"
     >
