@@ -33,6 +33,14 @@ export function getCommitsLedgerFile(): string {
   return join(getCacheDir(), 'commits-today.json')
 }
 
+export function getGitHubCommitsFile(): string {
+  return join(getCacheDir(), 'github-commits.json')
+}
+
+export function getGitHubLogin(): string {
+  return process.env.BIRDSEYE_GITHUB_USER?.trim() || 'glennmichael123'
+}
+
 export function getServerLogFile(): string {
   return join(getCacheDir(), 'server.log')
 }

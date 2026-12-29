@@ -96,6 +96,8 @@ export interface BirdseyeTotals {
   urgent: number
   done: number
   commitsToday: number
+  commitsSource: 'github' | 'local'
+  githubLogin?: string
   suggestionsReady: number
 }
 
@@ -155,6 +157,14 @@ export interface LeavePayload {
 export interface DailyCommitsLedger {
   date: string
   repos: Record<string, number>
+}
+
+export interface GitHubCommitsSnapshot {
+  login: string
+  date: string
+  totalCommits: number
+  byRepo: Record<string, number>
+  fetchedAt: number
 }
 
 export interface CreateRulePayload {

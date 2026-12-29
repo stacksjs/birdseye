@@ -7,6 +7,7 @@ import {
   getCacheDir,
   getCommitsLedgerFile,
   getEventsFile,
+  getGitHubCommitsFile,
   getOverseerFile,
   getRunsDir,
   getThrottleFile,
@@ -15,6 +16,7 @@ import {
   sanitizeSlug,
   shortenHomePath,
 } from './paths'
+import { readGitHubCommitsSnapshot } from './github'
 import type {
   AgentRun,
   BaseLane,
@@ -663,16 +665,29 @@ export function pruneExpiredCache(now = Date.now()): PruneResult {
     }
   }
 
-  // Reset commits-today ledger only if it belongs to a previous calendar day
+  // Reset commits-today and github-commits snapshots only when local calendar day rolls over
+  const todayKey = localDateKey(now)
   const ledgerFile = getCommitsLedgerFile()
   if (existsSync(ledgerFile)) {
     try {
       const parsed = JSON.parse(readFileSync(ledgerFile, 'utf8')) as Partial<DailyCommitsLedger>
-      if (!parsed || parsed.date !== localDateKey(now))
+      if (!parsed || parsed.date !== todayKey)
         unlinkSync(ledgerFile)
     }
     catch {
       // Ignore corrupt ledger cleanup
+    }
+  }
+
+  const githubFile = getGitHubCommitsFile()
+  if (existsSync(githubFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(githubFile, 'utf8')) as { date?: string }
+      if (!parsed || parsed.date !== todayKey)
+        unlinkSync(githubFile)
+    }
+    catch {
+      // Ignore corrupt GitHub snapshot cleanup
     }
   }
 
@@ -726,7 +741,9 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   let suggestionsReady = 0
   const commitsByRepo = new Map<string, number>()
 
-  // Seed with today's persisted daily commit ledger so leaving/pruning never drops commit counts
+  const githubSnapshot = readGitHubCommitsSnapshot(now)
+
+  // Seed with today's persisted daily commit ledger so leaving/pruning never drops local commit counts
   const dailyLedger = readDailyCommitsLedger(now)
   for (const [repoKey, count] of Object.entries(dailyLedger.repos))
     commitsByRepo.set(repoKey, count)
@@ -743,6 +760,12 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
     if (run.suggestion)
       suggestionsReady += 1
 
+    if (githubSnapshot) {
+      const ghRepoCount = githubSnapshot.byRepo[run.app.toLowerCase()] ?? 0
+      if (ghRepoCount > run.commitsToday)
+        run.commitsToday = ghRepoCount
+    }
+
     const repoKey = run.dir || run.app
     const prev = commitsByRepo.get(repoKey) ?? 0
     if (run.commitsToday > prev)
@@ -758,9 +781,12 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
     return b.updatedAt - a.updatedAt
   })
 
-  let commitsToday = 0
+  let localCommitsTotal = 0
   for (const count of commitsByRepo.values())
-    commitsToday += count
+    localCommitsTotal += count
+
+  const commitsToday = githubSnapshot ? githubSnapshot.totalCommits : localCommitsTotal
+  const commitsSource: 'github' | 'local' = githubSnapshot ? 'github' : 'local'
 
   return {
     runs,
@@ -773,6 +799,8 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
       urgent,
       done,
       commitsToday,
+      commitsSource,
+      ...(githubSnapshot ? { githubLogin: githubSnapshot.login } : {}),
       suggestionsReady,
     },
     serverTime: now,

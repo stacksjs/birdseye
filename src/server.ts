@@ -13,6 +13,7 @@ import {
   pruneExpiredCache,
   removeRun,
 } from './cache'
+import { fetchGitHubCommitsToday } from './github'
 import { getPort } from './paths'
 import { addRule, ensureRulesSeeded, listRules, normalizeRuleCategory, removeRule } from './rules'
 import { SseHub } from './sse'
@@ -38,6 +39,8 @@ export interface BirdseyeServerOptions {
   port?: number
   pruneIntervalMs?: number
   keepaliveMs?: number
+  githubPollIntervalMs?: number
+  githubSyncFn?: () => Promise<unknown>
 }
 
 export interface BirdseyeServerHandle {
@@ -46,6 +49,7 @@ export interface BirdseyeServerHandle {
   url: string
   sseHub: SseHub
   triggerPrune: (now?: number) => PruneResult
+  triggerGitHubSync: () => Promise<boolean>
   stop: () => void
 }
 
@@ -97,10 +101,36 @@ export async function renderBoardHtml(
 export function createBirdseyeServer(options: BirdseyeServerOptions = {}): BirdseyeServerHandle {
   const port = getPort(options.port)
   const pruneIntervalMs = options.pruneIntervalMs ?? 60_000
+  const githubPollIntervalMs = options.githubPollIntervalMs ?? (pruneIntervalMs === 0 ? 0 : 60_000)
+  const runGitHubFetch = options.githubSyncFn ?? (() => fetchGitHubCommitsToday())
   const sseHub = new SseHub(options.keepaliveMs ?? 25_000)
 
   ensureRulesSeeded()
   pruneExpiredCache()
+
+  let lastGitHubSyncAt = 0
+  let githubSyncInFlight = false
+
+  const triggerGitHubSync = async (): Promise<boolean> => {
+    if (githubSyncInFlight)
+      return false
+    githubSyncInFlight = true
+    try {
+      const result = await runGitHubFetch()
+      lastGitHubSyncAt = Date.now()
+      if (result) {
+        sseHub.broadcast('state', getCurrentState())
+        return true
+      }
+      return false
+    }
+    catch {
+      return false
+    }
+    finally {
+      githubSyncInFlight = false
+    }
+  }
 
   const triggerPrune = (now = Date.now()): PruneResult => {
     const result = pruneExpiredCache(now)
@@ -119,6 +149,16 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
     }, pruneIntervalMs)
     if (typeof pruneTimer === 'object' && 'unref' in pruneTimer)
       pruneTimer.unref()
+  }
+
+  let githubTimer: ReturnType<typeof setInterval> | null = null
+  if (githubPollIntervalMs > 0) {
+    void triggerGitHubSync()
+    githubTimer = setInterval(() => {
+      void triggerGitHubSync()
+    }, githubPollIntervalMs)
+    if (typeof githubTimer === 'object' && 'unref' in githubTimer)
+      githubTimer.unref()
   }
 
   const server: Server<undefined> = Bun.serve({
@@ -194,6 +234,8 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const { run, event } = applyReport(body as ReportPayload)
         const nextState = getCurrentState()
         sseHub.broadcast('state', nextState)
+        if (githubPollIntervalMs > 0 && Date.now() - lastGitHubSyncAt > 20_000)
+          void triggerGitHubSync()
         return jsonResponse({
           ok: true,
           run,
@@ -328,6 +370,8 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const cache = clearDiskCache()
         const nextState = getCurrentState()
         sseHub.broadcast('state', nextState)
+        if (githubPollIntervalMs > 0)
+          void triggerGitHubSync()
         return jsonResponse({ ok: true, cache })
       }
 
@@ -343,6 +387,10 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
       clearInterval(pruneTimer)
       pruneTimer = null
     }
+    if (githubTimer) {
+      clearInterval(githubTimer)
+      githubTimer = null
+    }
     sseHub.closeAll()
     server.stop(true)
   }
@@ -353,6 +401,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
     url: boundUrl,
     sseHub,
     triggerPrune,
+    triggerGitHubSync,
     stop,
   }
 }
