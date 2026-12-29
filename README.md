@@ -2,7 +2,7 @@
 
 Ultra-lightweight, realtime, read-only local dashboard, CLI, and opt-in agent skill suite for monitoring parallel AI coding agents across **Antigravity (Gemini / Neon)**, **Claude Code (Opus / Sonnet)**, and **Codex (OpenAI)** on a single Mac.
 
-Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **`@stacksjs/ts-css`** with zero SQLite and an automatic 30-minute self-cleaning disk cache.
+Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **`@stacksjs/ts-css`** with zero SQLite and a lightweight self-cleaning disk cache (8-hour log TTL, persistent session cards until `/unreport`).
 
 ## Core Design
 
@@ -13,8 +13,9 @@ Built standalone with **Bun**, **`@stacksjs/stx`**, **`bun-plugin-stx`**, and **
   - Switching to tests, builds, or background scripts (`--mode cli`) moves the card into **CLI Mode** (cool blue) so you know it stopped editing code and is running background tasks.
   - Asking a question (`--mode question`) elevates the card to **Urgent** (soft rose), and resuming returns it automatically.
   - Completing all coding and background tasks (`--mode done`) moves the card to **Done** (calm soft green), ready for your next prompt or `/oversee suggest`.
-- **Transparent disk cache (30m TTL)**:
-  - Ephemeral run cards, ingest events, overseer notes, and CLI throttle state live under `~/.cache/birdseye/` and auto-prune after 30 minutes.
+- **Persistent session cards & 8-hour log pruning**:
+  - Activated session cards (`~/.cache/birdseye/runs/*.json`) persist on the board for as long as the session is active and are only removed when you invoke `/unreport` (`birdseye leave`) or `birdseye clean`.
+  - Ephemeral ingest logs and overseer notes under `~/.cache/birdseye/` auto-prune after 8 hours (`BIRDSEYE_TTL_MINUTES`, default `480`).
   - Persistent standing rules live under `~/.config/birdseye/rules.json` and are never deleted by cache pruning or `birdseye clean`.
 
 ## Installation
@@ -67,9 +68,11 @@ birdseye leave --model "Antigravity Neon"
 birdseye state
 birdseye state --json
 
-# Post, replace, or dismiss Overseer summary notes
+# Post, replace, or dismiss Overseer summary notes (tag urgent alerts with --run/--app for auto-clear on recovery)
 birdseye note --level info --author "Antigravity Neon" \
   --title "Morning sweep" --body "All 4 workers healthy; 1 card waiting for review." [--replace]
+birdseye note --level urgent --run "<run-id>" --app "<app>" --author "Antigravity Neon" \
+  --title "Approve push" --body "Tests green; waiting for push confirmation."
 birdseye note remove <note-id>
 birdseye note clear [--level urgent]
 
@@ -102,7 +105,7 @@ Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 - `POST /api/leave`, `DELETE /api/run/:id` - Remove an agent card from dashboard and `/oversee` while preserving today's commits
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
-- `POST /api/overseer`, `DELETE /api/overseer`, `DELETE /api/overseer/:id` - Post, replace, clear, or dismiss Overseer notes (30m TTL)
+- `POST /api/overseer`, `DELETE /api/overseer`, `DELETE /api/overseer/:id` - Post, replace, clear, or dismiss Overseer notes (8h TTL)
 - `POST /api/suggest`, `DELETE /api/suggest/:runId` - Attach or clear an Overseer AI suggestion and ready-to-paste prompt on a card
 - `GET /api/rules`, `POST /api/rules`, `DELETE /api/rules/:id` - Persistent standing rules API
 - `DELETE /api/cache` - Clear ephemeral disk cache immediately

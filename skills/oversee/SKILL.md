@@ -99,7 +99,7 @@ birdseye note remove <note-id>
 birdseye note clear --level urgent
 ```
 
-- **Post or replace your fleet sweep summary**: pass `--replace` whenever your new summary supersedes all older sweep notes, or omit `--replace` to preserve a separate active urgent alert alongside it:
+- **Post or replace your fleet sweep summary**: pass `--replace` whenever your new summary supersedes all older sweep notes, or omit `--replace` to preserve a separate active urgent alert alongside it. For `--level urgent` alerts about a specific agent, include `--run "<run-id>"` and `--app "<app>"` so Birdseye automatically clears that urgent note the moment the agent resumes or leaves:
 
 ```bash
 birdseye note \
@@ -107,6 +107,8 @@ birdseye note \
   --author "<your model label>" \
   --title "<short title>" \
   --body "<1-2 sentence summary>" \
+  [--run "<run-id>"] \
+  [--app "<app>"] \
   [--replace]
 ```
 

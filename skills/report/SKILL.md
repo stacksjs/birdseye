@@ -12,7 +12,7 @@ You have been opted into live one-way reporting to the local **Birdseye** Focus 
 
 If the user did **not** invoke `/report` in this conversation, do not run `birdseye report` at all.
 
-> **SESSION-LONG ACTIVATION (STICKY STATUS)**: Once the user invokes `/report` ONCE in this conversation (even as a standalone message before their actual task prompt), Birdseye reporting is **ACTIVATED for the ENTIRE conversation** across Turn 2, Turn 3, and every subsequent prompt, even when the user does NOT type `/report` again. It stays active until the user explicitly invokes `/unreport` or asks to stop reporting.
+> **SESSION-LONG ACTIVATION (PERSISTS UNTIL `/unreport`)**: Once the user invokes `/report` ONCE in this conversation (even as a standalone message before their actual task prompt), Birdseye reporting is **permanently ACTIVATED for the ENTIRE conversation** across Turn 2, Turn 3, long idle gaps, and every subsequent prompt, even when the user does NOT type `/report` again. Your card stays on the Birdseye board indefinitely and reporting stays ON until the user explicitly invokes `/unreport` (`birdseye leave`).
 >
 > **MANDATORY FIRST ACTION ON EVERY USER TURN**: As your **VERY FIRST tool call** on EVERY subsequent user prompt in this activated session (BEFORE reading files, running git commands, or writing a plan), immediately run `birdseye report --mode coding --force --detail "starting turn" ...` so your card moves into **`Active`** within 1 second and clears any old Overseer suggestion!
 
@@ -115,7 +115,7 @@ birdseye report \
 
 ### E. Resuming After the User Answers (Auto-Recovery)
 
-On the very first step after receiving the user's answer, report `--mode coding` (back to `Active`) or `--mode cli` (into `CLI Mode`) WITHOUT `--blocking`. Birdseye automatically clears the `Urgent` state.
+On the very first step after receiving the user's answer, report `--mode coding` (back to `Active`) or `--mode cli` (into `CLI Mode`) WITHOUT `--blocking`. Birdseye automatically clears both your `Urgent` card state and any matching `urgent` Overseer summary notes for your run/app.
 
 ```bash
 birdseye report \
