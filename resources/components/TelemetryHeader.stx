@@ -36,9 +36,12 @@
         <span class="font-semibold ink-primary" :text="cacheFormatted()">0 B</span>
       </div>
 
-      <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full chip-surface">
+      <div
+        class="flex gap-1.5 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full chip-surface"
+        title="Activated session cards stay on the board until you run /unreport; logs and notes prune after 8 hours"
+      >
         <span class="text-sm i-hugeicons-clock-01"></span>
-        <span :text="ttlBadge()">Auto-prune >30m</span>
+        <span>Persists until /unreport</span>
       </div>
 
       <div

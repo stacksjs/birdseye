@@ -91,6 +91,7 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('data-filter-lane="cli"')
     expect(html).toContain('data-filter-lane="done"')
     expect(html).toContain('CLI Mode')
+    expect(html).toContain('Persists until /unreport')
     expect(html).toContain('Overseer Summary')
     expect(html).toContain('Live One-Way Ingest')
     expect(html).toContain('Active Standing Rules')
@@ -113,6 +114,8 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('data-close-modal="true"')
     expect(html).toContain('data-toggle-sidebar="true"')
     expect(html).toContain('data-sidebar-tab="overseer"')
+    expect(html).toContain('data-clear-urgent-notes="true"')
+    expect(html).toContain('data-dismiss-note="true"')
     expect(html).toContain('.i-hugeicons-copy-01')
     expect(html).toContain('.i-hugeicons-sidebar-right-01')
     expect(html).toContain('.i-hugeicons-cancel-01')
@@ -125,14 +128,16 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(13)
+    expect(buttons.length).toBe(15)
     expect(buttons.every(tag =>
       tag.includes('data-filter-lane=')
       || tag.includes('data-view-prompt=')
       || tag.includes('data-copy-prompt=')
       || tag.includes('data-close-modal=')
       || tag.includes('data-toggle-sidebar=')
-      || tag.includes('data-sidebar-tab='),
+      || tag.includes('data-sidebar-tab=')
+      || tag.includes('data-dismiss-note=')
+      || tag.includes('data-clear-urgent-notes='),
     )).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
@@ -173,7 +178,9 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
         || tag.includes('data-copy-prompt=')
         || tag.includes('data-close-modal=')
         || tag.includes('data-toggle-sidebar=')
-        || tag.includes('data-sidebar-tab='),
+        || tag.includes('data-sidebar-tab=')
+        || tag.includes('data-dismiss-note=')
+        || tag.includes('data-clear-urgent-notes='),
       )).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)

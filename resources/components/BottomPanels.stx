@@ -62,7 +62,20 @@
         <span class="text-sm i-hugeicons-sparkles ink-semibg"></span>
         <span class="font-semibold text-xs ink-primary">Overseer Summary</span>
       </div>
-      <span class="text-xs ink-muted">30m TTL</span>
+      <div class="flex gap-2 items-center">
+        <button
+          type="button"
+          data-clear-urgent-notes="true"
+          class="flex gap-1 items-center px-2 py-0.5 font-semibold text-xs whitespace-nowrap rounded-full chip-urgent copy-pill"
+          :show="urgentNoteCount() > 0"
+          @click="clearUrgentNotes()"
+          aria-label="Clear urgent summary notes"
+        >
+          <span class="text-xs i-hugeicons-cancel-01"></span>
+          <span>Clear urgent</span>
+        </button>
+        <span class="text-xs ink-muted">8h TTL</span>
+      </div>
     </div>
 
     <p class="m-0 p-3.5 text-xs rounded-2xl ink-muted report-well" :show="overseerNotes().length === 0">
@@ -84,7 +97,18 @@
             ></span>
             <span class="font-semibold text-xs truncate ink-primary" :text="note.title"></span>
           </div>
-          <span class="tabular-nums text-xs ink-muted" :text="formatAge(note.ts, clockNow())"></span>
+          <div class="flex gap-1.5 items-center shrink-0">
+            <span class="tabular-nums text-xs ink-muted" :text="formatAge(note.ts, clockNow())"></span>
+            <button
+              type="button"
+              data-dismiss-note="true"
+              class="flex items-center justify-center shrink-0 h-5 w-5 rounded-full chip-surface copy-pill"
+              @click="dismissNote(note.id)"
+              aria-label="Dismiss summary note"
+            >
+              <span class="text-xs i-hugeicons-cancel-01"></span>
+            </button>
+          </div>
         </div>
         <p class="m-0 break-words leading-relaxed text-xs ink-secondary" :text="note.body"></p>
         <span class="text-xs ink-muted" :text="note.author"></span>

@@ -220,11 +220,41 @@ const htmlColorModeAttr = forcedColorMode || ''
     const selectedLaneMeta = derived(() => STATUS_META[selectedLane()] || STATUS_META.active)
 
     const overseerNotes = derived(() => board().overseerNotes)
+    const urgentNoteCount = derived(() => overseerNotes().filter(n => n.level === 'urgent').length)
     const recentEvents = derived(() => board().events.slice(0, 30))
     const standingRules = derived(() => board().rules)
 
+    async function dismissNote(noteId) {
+      if (!noteId)
+        return
+      try {
+        const res = await fetch('/api/overseer/' + encodeURIComponent(noteId), { method: 'DELETE' })
+        if (res.ok) {
+          const payload = await res.json()
+          if (payload && Array.isArray(payload.overseerNotes))
+            board.update(prev => ({ ...prev, overseerNotes: payload.overseerNotes }))
+        }
+      }
+      catch {
+        // Ignore network errors while offline; SSE will resync
+      }
+    }
+
+    async function clearUrgentNotes() {
+      try {
+        const res = await fetch('/api/overseer?level=urgent', { method: 'DELETE' })
+        if (res.ok) {
+          const payload = await res.json()
+          if (payload && Array.isArray(payload.overseerNotes))
+            board.update(prev => ({ ...prev, overseerNotes: payload.overseerNotes }))
+        }
+      }
+      catch {
+        // Ignore network errors while offline; SSE will resync
+      }
+    }
+
     const cacheFormatted = derived(() => board().cache.formatted)
-    const ttlBadge = derived(() => 'Auto-prune >' + board().cache.ttlMinutes + 'm')
     const urgentCount = derived(() => urgentRuns().length)
     const activeCodingCount = derived(() => activeCodingRuns().length)
     const cliModeCount = derived(() => cliModeRuns().length)
@@ -270,13 +300,10 @@ const htmlColorModeAttr = forcedColorMode || ''
       return mins > 0 ? hrs + 'h ' + mins + 'm' : hrs + 'h'
     }
 
-    function formatTtl(run, nowMs) {
-      const ttlMin = board().cache.ttlMinutes || 30
-      const ttlMs = ttlMin * 60 * 1000
-      const remainingMin = Math.max(0, Math.ceil((ttlMs - (nowMs - run.updatedAt)) / 60000))
-      if (run.lane === 'done')
-        return 'Prompt again - prunes in ' + remainingMin + 'm'
-      return 'TTL ' + remainingMin + 'm'
+    function formatTtl(run) {
+      if (run.lane === 'done' || run.mode === 'done')
+        return 'Ready for next prompt'
+      return 'Persists until /unreport'
     }
 
     function formatClockTime(ts) {
