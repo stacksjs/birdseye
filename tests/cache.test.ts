@@ -1,0 +1,303 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  addOverseerNote,
+  applyReport,
+  clearDiskCache,
+  formatBytes,
+  getBirdseyeState,
+  getCacheStats,
+  measureDiskCache,
+  pruneExpiredCache,
+  readEvents,
+  readOverseerNotes,
+  readRuns,
+  resetPruneMeta,
+} from '../src/cache'
+import { getCacheDir, getRulesFile, getRunsDir } from '../src/paths'
+import { addRule, DEFAULT_STANDING_RULES, listRules, removeRule } from '../src/rules'
+
+let tempRoot = ''
+const origCacheEnv = process.env.BIRDSEYE_CACHE_DIR
+const origConfigEnv = process.env.BIRDSEYE_CONFIG_DIR
+const origTtlEnv = process.env.BIRDSEYE_TTL_MINUTES
+
+beforeEach(() => {
+  tempRoot = mkdtempSync(join(tmpdir(), 'birdseye-cache-test-'))
+  process.env.BIRDSEYE_CACHE_DIR = join(tempRoot, 'cache')
+  process.env.BIRDSEYE_CONFIG_DIR = join(tempRoot, 'config')
+  delete process.env.BIRDSEYE_TTL_MINUTES
+  resetPruneMeta()
+})
+
+afterEach(() => {
+  if (origCacheEnv === undefined)
+    delete process.env.BIRDSEYE_CACHE_DIR
+  else
+    process.env.BIRDSEYE_CACHE_DIR = origCacheEnv
+  if (origConfigEnv === undefined)
+    delete process.env.BIRDSEYE_CONFIG_DIR
+  else
+    process.env.BIRDSEYE_CONFIG_DIR = origConfigEnv
+  if (origTtlEnv === undefined)
+    delete process.env.BIRDSEYE_TTL_MINUTES
+  else
+    process.env.BIRDSEYE_TTL_MINUTES = origTtlEnv
+  if (tempRoot && existsSync(tempRoot))
+    rmSync(tempRoot, { recursive: true, force: true })
+})
+
+describe('Atomic disk cache and exact byte measurement', () => {
+  it('writes runs atomically with zero leftover .tmp files and computes exact disk bytes', () => {
+    const t0 = 1_700_000_000_000
+    applyReport({
+      runId: 'postline-neon',
+      lane: 'active',
+      mode: 'coding',
+      modeDetail: 'router/middleware',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
+      model: 'Antigravity Neon',
+      done: 'Scaffolded routes',
+      next: 'Add auth middleware',
+      commitsToday: 3,
+      authorOk: true,
+    }, t0)
+
+    const runsDir = getRunsDir()
+    const runFiles = readdirSync(runsDir)
+    expect(runFiles).toEqual(['postline-neon.json'])
+    expect(runFiles.some(f => f.endsWith('.tmp'))).toBe(false)
+
+    // Verify byte sum matches real filesystem file sizes
+    let expectedBytes = 0
+    for (const file of [
+      join(runsDir, 'postline-neon.json'),
+      join(getCacheDir(), 'events.ndjson'),
+    ]) {
+      expectedBytes += statSync(file).size
+    }
+
+    const measured = measureDiskCache()
+    expect(measured.bytes).toBe(expectedBytes)
+    expect(measured.fileCount).toBe(2)
+
+    const stats = getCacheStats()
+    expect(stats.bytes).toBe(expectedBytes)
+    expect(stats.formatted).toBe(formatBytes(expectedBytes))
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(840)).toBe('840 B')
+    expect(formatBytes(14_540)).toBe('14.2 KB')
+    expect(formatBytes(1_572_864)).toBe('1.50 MB')
+  })
+
+  it('deduplicates commitsToday per repository directory across multiple agents', () => {
+    const t0 = 1_700_000_000_000
+    applyReport({
+      runId: 'agent-a',
+      lane: 'active',
+      mode: 'coding',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Claude Opus',
+      commitsToday: 5,
+    }, t0)
+    applyReport({
+      runId: 'agent-b',
+      lane: 'bg',
+      mode: 'cli',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Codex',
+      commitsToday: 7,
+    }, t0 + 1000)
+    applyReport({
+      runId: 'agent-c',
+      lane: 'semibg',
+      mode: 'coding',
+      app: 'mapshq',
+      dir: '~/Documents/Projects/mapshq',
+      model: 'Antigravity Neon',
+      commitsToday: 2,
+    }, t0 + 2000)
+
+    const state = getBirdseyeState(listRules(), t0 + 3000)
+    expect(state.totals.commitsToday).toBe(9)
+    expect(state.totals.active).toBe(3)
+    expect(state.totals.urgent).toBe(0)
+    expect(state.totals.done).toBe(0)
+  })
+})
+
+describe('Zero-button lane and mode state machine', () => {
+  it('transitions homeLane -> urgent question -> auto-recovered homeLane -> done -> new turn', () => {
+    const t0 = 1_700_000_000_000
+
+    // 1. Start in semibg coding
+    const step1 = applyReport({
+      runId: 'mapshq-opus',
+      lane: 'semibg',
+      mode: 'coding',
+      modeDetail: 'tile-cache',
+      app: 'mapshq',
+      dir: '~/Documents/Projects/mapshq',
+      model: 'Claude Opus',
+      origin: 'chris',
+      originLabel: 'Chris P1',
+      done: 'Read tile loader',
+      next: 'Implement LRU eviction',
+    }, t0)
+    expect(step1.run.lane).toBe('semibg')
+    expect(step1.run.homeLane).toBe('semibg')
+    expect(step1.run.mode).toBe('coding')
+    expect(step1.run.blocking).toBeNull()
+
+    // 2. Switch to CLI without repeating lane
+    const step2 = applyReport({
+      runId: 'mapshq-opus',
+      mode: 'cli',
+      modeDetail: 'bun test + build',
+      done: 'Implemented LRU eviction',
+      next: 'Run test suite',
+    }, t0 + 5_000)
+    expect(step2.run.lane).toBe('semibg')
+    expect(step2.run.homeLane).toBe('semibg')
+    expect(step2.run.mode).toBe('cli')
+    expect(step2.run.originLabel).toBe('Chris P1')
+
+    // 3. Escalate question -> moves to urgent, preserves homeLane = semibg
+    const step3 = applyReport({
+      runId: 'mapshq-opus',
+      mode: 'question',
+      blocking: 'Should tile TTL default to 15m or 30m?',
+      done: 'Tests passing for core cache',
+      next: 'Apply chosen TTL default',
+    }, t0 + 10_000)
+    expect(step3.run.lane).toBe('urgent')
+    expect(step3.run.homeLane).toBe('semibg')
+    expect(step3.run.mode).toBe('question')
+    expect(step3.run.blocking).toBe('Should tile TTL default to 15m or 30m?')
+
+    // 4. User replies and agent resumes coding -> automatically returns to semibg and clears blocking
+    const step4 = applyReport({
+      runId: 'mapshq-opus',
+      mode: 'coding',
+      modeDetail: 'config/ttl.ts',
+      done: 'Set 30m TTL per your answer',
+      next: 'Commit focused change',
+    }, t0 + 20_000)
+    expect(step4.run.lane).toBe('semibg')
+    expect(step4.run.homeLane).toBe('semibg')
+    expect(step4.run.mode).toBe('coding')
+    expect(step4.run.blocking).toBeNull()
+
+    // 5. Turn completely done -> moves to green done lane
+    const step5 = applyReport({
+      runId: 'mapshq-opus',
+      mode: 'done',
+      done: 'Committed tile TTL and pushed',
+      next: 'Waiting for next prompt',
+    }, t0 + 30_000)
+    expect(step5.run.lane).toBe('done')
+    expect(step5.run.homeLane).toBe('semibg')
+    expect(step5.run.mode).toBe('done')
+
+    // 6. New turn starts on same agent -> returns smoothly from done to homeLane
+    const step6 = applyReport({
+      runId: 'mapshq-opus',
+      mode: 'coding',
+      modeDetail: 'search-index',
+      done: 'Scoped search task',
+      next: 'Build tokenizer',
+    }, t0 + 40_000)
+    expect(step6.run.lane).toBe('semibg')
+    expect(step6.run.homeLane).toBe('semibg')
+    expect(step6.run.mode).toBe('coding')
+    expect(step6.run.startedAt).toBe(t0)
+  })
+})
+
+describe('30-minute auto-pruner and persistent standing rules', () => {
+  it('prunes expired runs, events, and overseer notes after 30m while keeping fresh entries and rules intact', () => {
+    const t0 = 1_700_000_000_000
+    const thirtyOneMin = 31 * 60 * 1000
+    const tenMin = 10 * 60 * 1000
+
+    // Seed standing rules and add custom rule
+    const seeded = listRules()
+    expect(seeded.length).toBe(DEFAULT_STANDING_RULES.length)
+    const customRule = addRule('Always keep PRs under 5 files', 'commits', t0)
+
+    // Create 1 stale run and 1 fresh run
+    applyReport({
+      runId: 'stale-worker',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'old-app',
+      model: 'Codex',
+      done: 'Old work',
+      next: 'Stalled',
+    }, t0)
+
+    applyReport({
+      runId: 'fresh-worker',
+      lane: 'active',
+      mode: 'cli',
+      app: 'new-app',
+      model: 'Antigravity Neon',
+      done: 'Recent edit',
+      next: 'Running tests',
+    }, t0 + thirtyOneMin - tenMin)
+
+    addOverseerNote({
+      level: 'info',
+      author: 'Overseer',
+      title: 'Old note',
+      body: 'Should expire after 30m.',
+    }, t0)
+
+    addOverseerNote({
+      level: 'done',
+      author: 'Overseer',
+      title: 'Fresh note',
+      body: 'Should stay visible.',
+    }, t0 + thirtyOneMin - tenMin)
+
+    const bytesBefore = measureDiskCache().bytes
+    const pruned = pruneExpiredCache(t0 + thirtyOneMin)
+    expect(pruned.changed).toBe(true)
+    expect(pruned.prunedRuns).toBe(1)
+    expect(pruned.prunedEvents).toBe(1)
+    expect(pruned.prunedNotes).toBe(1)
+
+    const remainingRuns = readRuns()
+    expect(remainingRuns.map(r => r.id)).toEqual(['fresh-worker'])
+    expect(existsSync(join(getRunsDir(), 'stale-worker.json'))).toBe(false)
+
+    const remainingNotes = readOverseerNotes()
+    expect(remainingNotes.map(n => n.title)).toEqual(['Fresh note'])
+
+    const remainingEvents = readEvents()
+    expect(remainingEvents.some(e => e.summary.includes('Auto-pruned 1 expired agent card'))).toBe(true)
+    expect(measureDiskCache().bytes).toBeLessThan(bytesBefore)
+
+    // Persistent standing rules file must remain untouched
+    expect(existsSync(getRulesFile())).toBe(true)
+    const rulesAfterPrune = listRules()
+    expect(rulesAfterPrune.some(r => r.id === customRule.id)).toBe(true)
+
+    // Clearing cache also preserves persistent standing rules
+    clearDiskCache()
+    expect(readRuns().length).toBe(0)
+    expect(readEvents().length).toBe(0)
+    expect(readOverseerNotes().length).toBe(0)
+    expect(listRules().some(r => r.id === customRule.id)).toBe(true)
+
+    // Removing a rule works and persists
+    expect(removeRule(customRule.id)).toBe(true)
+    expect(removeRule('nonexistent-id')).toBe(false)
+    expect(listRules().some(r => r.id === customRule.id)).toBe(false)
+  })
+})
