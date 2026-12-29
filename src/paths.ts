@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 export const DEFAULT_PORT = 4199
-export const DEFAULT_TTL_MINUTES = 30
+export const DEFAULT_TTL_MINUTES = 480
 
 export function getCacheDir(): string {
   const override = process.env.BIRDSEYE_CACHE_DIR?.trim()

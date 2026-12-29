@@ -301,6 +301,8 @@ export function addOverseerNote(input: OverseerNotePayload, now = Date.now()): O
 
   const level: OverseerLevel = input.level && OVERSEER_LEVELS.has(input.level) ? input.level : 'info'
   const author = input.author?.trim() || 'Overseer'
+  const runId = input.runId?.trim() || ''
+  const app = input.app?.trim() || ''
   const note: OverseerNote = {
     id: makeId('note', now),
     ts: now,
@@ -308,6 +310,8 @@ export function addOverseerNote(input: OverseerNotePayload, now = Date.now()): O
     author,
     title,
     body,
+    ...(runId ? { runId } : {}),
+    ...(app ? { app } : {}),
   }
 
   const notes = input.replace ? [] : readOverseerNotes()
@@ -336,6 +340,61 @@ export function clearOverseerNotes(level?: OverseerLevel): number {
   const remaining = level && OVERSEER_LEVELS.has(level)
     ? notes.filter(n => n.level !== level)
     : []
+  const removedCount = notes.length - remaining.length
+  if (removedCount > 0)
+    atomicWriteFile(getOverseerFile(), JSON.stringify(remaining, null, 2))
+  return removedCount
+}
+
+function mentionsAppName(text: string, appName: string): boolean {
+  const cleanApp = appName.trim()
+  if (cleanApp.length < 2)
+    return false
+  const escaped = cleanApp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text)
+}
+
+function dismissResolvedUrgentNotes(
+  resolvedRun: AgentRun,
+  wasUrgent: boolean,
+  remainingRuns: AgentRun[],
+): number {
+  const notes = readOverseerNotes()
+  if (!notes.some(n => n.level === 'urgent'))
+    return 0
+
+  const remainingUrgent = remainingRuns.filter(
+    r => r.id !== resolvedRun.id && (r.lane === 'urgent' || r.mode === 'question'),
+  )
+  const resolvedAppLower = resolvedRun.app.trim().toLowerCase()
+  const otherUrgentSameApp = remainingUrgent.some(
+    r => r.app.trim().toLowerCase() === resolvedAppLower,
+  )
+
+  const remaining = notes.filter((note) => {
+    if (note.level !== 'urgent')
+      return true
+    if (note.runId)
+      return note.runId !== resolvedRun.id
+    if (note.app) {
+      if (note.app.trim().toLowerCase() === resolvedAppLower && !otherUrgentSameApp)
+        return false
+      return true
+    }
+    if (!wasUrgent)
+      return true
+    if (remainingUrgent.length === 0)
+      return false
+    const haystack = `${note.title}\n${note.body}`
+    if (
+      mentionsAppName(haystack, resolvedRun.app)
+      && !remainingUrgent.some(r => mentionsAppName(haystack, r.app))
+    ) {
+      return false
+    }
+    return true
+  })
+
   const removedCount = notes.length - remaining.length
   if (removedCount > 0)
     atomicWriteFile(getOverseerFile(), JSON.stringify(remaining, null, 2))
@@ -488,6 +547,10 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   recordRepoCommitsToday(run.dir || run.app, run.commitsToday, now)
   if (run.lane !== 'done')
     retireStaleDoneRunsForDir(run.dir, run.app, run.id, now)
+
+  const wasUrgent = Boolean(existing && (existing.lane === 'urgent' || existing.mode === 'question'))
+  if (run.lane !== 'urgent' && (wasUrgent || run.mode === 'coding' || run.mode === 'cli'))
+    dismissResolvedUrgentNotes(run, wasUrgent, readRuns())
 
   let summary: string
   if (mode === 'question') {
@@ -655,6 +718,11 @@ export function removeRun(
     // Already removed
   }
   removeThrottleEntry(target.id)
+  dismissResolvedUrgentNotes(
+    target,
+    target.lane === 'urgent' || target.mode === 'question',
+    readRuns(),
+  )
 
   const event: IngestEvent = {
     id: makeId('leave', now),
@@ -674,35 +742,40 @@ export function removeRun(
 
 export function pruneExpiredCache(now = Date.now()): PruneResult {
   const ttlMs = getTtlMs()
+  const pruneRunsEnabled = process.env.BIRDSEYE_PRUNE_RUNS === '1'
   let prunedRuns = 0
   let prunedEvents = 0
   let prunedNotes = 0
 
-  const runsDir = getRunsDir()
-  if (existsSync(runsDir)) {
-    for (const file of readdirSync(runsDir)) {
-      if (!file.endsWith('.json'))
-        continue
-      const full = join(runsDir, file)
-      try {
-        const parsed = JSON.parse(readFileSync(full, 'utf8')) as AgentRun
-        const updatedAt = typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : 0
-        if (now - updatedAt > ttlMs) {
-          unlinkSync(full)
-          prunedRuns += 1
-        }
-      }
-      catch {
-        // Delete unparseable corrupt files older than TTL
+  // Session cards persist until explicitly removed via /unreport (birdseye leave) or birdseye clean.
+  // Opt-in TTL card expiry is only applied when BIRDSEYE_PRUNE_RUNS=1 is explicitly set.
+  if (pruneRunsEnabled) {
+    const runsDir = getRunsDir()
+    if (existsSync(runsDir)) {
+      for (const file of readdirSync(runsDir)) {
+        if (!file.endsWith('.json'))
+          continue
+        const full = join(runsDir, file)
         try {
-          const stat = lstatSync(full)
-          if (now - stat.mtimeMs > ttlMs) {
+          const parsed = JSON.parse(readFileSync(full, 'utf8')) as AgentRun
+          const updatedAt = typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : 0
+          if (now - updatedAt > ttlMs) {
             unlinkSync(full)
             prunedRuns += 1
           }
         }
         catch {
-          // Already removed
+          // Delete unparseable corrupt files older than TTL
+          try {
+            const stat = lstatSync(full)
+            if (now - stat.mtimeMs > ttlMs) {
+              unlinkSync(full)
+              prunedRuns += 1
+            }
+          }
+          catch {
+            // Already removed
+          }
         }
       }
     }
@@ -825,8 +898,9 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   const commitsByRepo = new Map<string, number>()
 
   const githubSnapshot = readGitHubCommitsSnapshot(now)
+  const todayKey = localDateKey(now)
 
-  // Seed with today's persisted daily commit ledger so leaving/pruning never drops local commit counts
+  // Seed with today's persisted daily commit ledger so leaving never drops today's commit counts
   const dailyLedger = readDailyCommitsLedger(now)
   for (const [repoKey, count] of Object.entries(dailyLedger.repos))
     commitsByRepo.set(repoKey, count)
@@ -843,16 +917,22 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
     if (run.suggestion)
       suggestionsReady += 1
 
+    const isSameDay = localDateKey(run.updatedAt) === todayKey
+    if (!isSameDay)
+      run.commitsToday = 0
+
     if (githubSnapshot) {
       const ghRepoCount = githubSnapshot.byRepo[run.app.toLowerCase()] ?? 0
       if (ghRepoCount > run.commitsToday)
         run.commitsToday = ghRepoCount
     }
 
-    const repoKey = run.dir || run.app
-    const prev = commitsByRepo.get(repoKey) ?? 0
-    if (run.commitsToday > prev)
-      commitsByRepo.set(repoKey, run.commitsToday)
+    if (run.commitsToday > 0) {
+      const repoKey = run.dir || run.app
+      const prev = commitsByRepo.get(repoKey) ?? 0
+      if (run.commitsToday > prev)
+        commitsByRepo.set(repoKey, run.commitsToday)
+    }
   }
 
   // Float cards that have an Overseer AI suggestion to the top within the same lane

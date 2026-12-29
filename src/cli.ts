@@ -248,7 +248,7 @@ Usage:
                   [--run "<id>"] [--throttle 15] [--force]
   birdseye leave [--run "<id>"] [--app "<name>"] [--dir "<path>"] [--model "<model>"] [--port 4199]
   birdseye state [--json] [--port 4199]
-  birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"] [--replace]
+  birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"] [--run "<id>"] [--app "<name>"] [--replace]
   birdseye note remove <note-id> | clear [--level info|warn|urgent|done]
   birdseye suggest [--run "<id>" | --app "<name>"] --summary "<short summary>" --prompt "<prompt or ->" [--prompt-file "<path>"] [--author "<name>"]
   birdseye rules list | add "<text>" [--category git|commits|stack|workflow|general] | remove <id>
@@ -515,6 +515,8 @@ async function handleNote(positionals: string[], flags: Record<string, string | 
     ? rawLevel
     : 'info'
   const author = stringFlag(flags, 'author')?.trim() || 'Overseer'
+  const runId = stringFlag(flags, 'run', 'id')?.trim()
+  const app = stringFlag(flags, 'app')?.trim()
   const replace = boolFlag(flags, 'replace')
 
   if (!title || !body) {
@@ -528,7 +530,15 @@ async function handleNote(positionals: string[], flags: Record<string, string | 
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ level, title, body, author, replace }),
+        body: JSON.stringify({
+          level,
+          title,
+          body,
+          author,
+          replace,
+          ...(runId ? { runId } : {}),
+          ...(app ? { app } : {}),
+        }),
       },
       API_TIMEOUT_MS,
     )

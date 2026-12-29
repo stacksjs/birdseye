@@ -71,6 +71,10 @@ export interface OverseerNote {
   author: string
   title: string
   body: string
+  /** Optional linked agent run ID so urgent notes auto-clear when that run resolves */
+  runId?: string
+  /** Optional linked app/repo name so urgent notes auto-clear when that app resolves */
+  app?: string
 }
 
 export interface StandingRule {
@@ -137,6 +141,8 @@ export interface OverseerNotePayload {
   title: string
   body: string
   replace?: boolean
+  runId?: string
+  app?: string
 }
 
 export interface SuggestPayload {
