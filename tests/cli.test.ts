@@ -735,7 +735,7 @@ describe('Per-agent session ID detection and directory-independent card isolatio
     expect(detectAgentSessionId({})).toBeNull()
   })
 
-  it('keeps parallel Antigravity agents in the same repo isolated and lets leave remove only the caller', async () => {
+  it('blocks any second agent in the same directory (exit 2) until the owner leaves via /unreport', async () => {
     serverHandle = createBirdseyeServer({ port: 0, pruneIntervalMs: 0, keepaliveMs: 0 })
     const portStr = String(serverHandle.port)
     const sharedDir = join(tempRoot, 'postline')
@@ -767,7 +767,66 @@ describe('Per-agent session ID detection and directory-independent card isolatio
       'Waiting for next prompt',
     ])).toBe(0)
 
-    // Agent B starts coding in the exact same directory -> distinct card agent-9911aabbccdd
+    // Agent B trying to start coding in the exact same directory is blocked with exit code 2 (even though Agent A is Done)
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentBMeta
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      sharedDir,
+      '--lane',
+      'active',
+      '--mode',
+      'coding',
+      '--detail',
+      'Stacks 0.76.26 upgrade',
+      '--app',
+      'postline',
+      '--model',
+      'Antigravity',
+      '--done',
+      'Started upgrade',
+      '--next',
+      'Bump stacks packages',
+    ])).toBe(2)
+
+    // Only Agent A remains on the board, untouched in Done
+    let state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.map((r: { id: string }) => r.id)).toEqual(['agent-061689ce1bd4'])
+    expect(state.runs[0].lane).toBe('done')
+
+    // Offline fallback also enforces the directory lock (exit 2)
+    expect(await runCli([
+      'report',
+      '--port',
+      '1',
+      '--dir',
+      sharedDir,
+      '--lane',
+      'active',
+      '--mode',
+      'coding',
+      '--app',
+      'postline',
+      '--model',
+      'Antigravity',
+      '--done',
+      'Offline conflict test',
+      '--next',
+      'Should be blocked',
+    ])).toBe(2)
+
+    // An unrelated Agent C calling birdseye leave in sharedDir must NOT remove Agent A
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentCMeta
+    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
+    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.map((r: { id: string }) => r.id)).toEqual(['agent-061689ce1bd4'])
+
+    // Once Agent A leaves via /unreport, Agent B can immediately claim sharedDir (exit 0)
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentAMeta
+    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
+
     process.env.ANTIGRAVITY_SOURCE_METADATA = agentBMeta
     expect(await runCli([
       'report',
@@ -791,29 +850,9 @@ describe('Per-agent session ID detection and directory-independent card isolatio
       'Bump stacks packages',
     ])).toBe(0)
 
-    let state = await (await fetch(`${serverHandle.url}/api/state`)).json()
-    expect(state.runs.length).toBe(2)
-    const cardA = state.runs.find((r: { id: string }) => r.id === 'agent-061689ce1bd4')
-    const cardB = state.runs.find((r: { id: string }) => r.id === 'agent-9911aabbccdd')
-    expect(cardA).toBeDefined()
-    expect(cardA.lane).toBe('done')
-    expect(cardA.mode).toBe('done')
-    expect(cardB).toBeDefined()
-    expect(cardB.lane).toBe('active')
-    expect(cardB.mode).toBe('coding')
-
-    // An unrelated Agent C calling birdseye leave in sharedDir must NOT remove A or B
-    process.env.ANTIGRAVITY_SOURCE_METADATA = agentCMeta
-    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
     state = await (await fetch(`${serverHandle.url}/api/state`)).json()
-    expect(state.runs.length).toBe(2)
-
-    // Agent B leaving removes ONLY Agent B, leaving Agent A's Done card intact
-    process.env.ANTIGRAVITY_SOURCE_METADATA = agentBMeta
-    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
-    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
-    expect(state.runs.map((r: { id: string }) => r.id)).toEqual(['agent-061689ce1bd4'])
-    expect(state.runs[0].lane).toBe('done')
+    expect(state.runs.map((r: { id: string }) => r.id)).toEqual(['agent-9911aabbccdd'])
+    expect(state.runs[0].lane).toBe('active')
   })
 
   it('keeps one card when a single agent pivots repos and preserves prior repo commits', async () => {

@@ -10,6 +10,7 @@ import {
   clearOverseerNotes,
   clearSuggestion,
   clearWorkdayProgress,
+  DirectoryConflictError,
   formatBytes,
   getBirdseyeState,
   getCacheStats,
@@ -103,7 +104,7 @@ describe('Atomic disk cache and exact byte measurement', () => {
     expect(formatBytes(1_572_864)).toBe('1.50 MB')
   })
 
-  it('deduplicates commitsToday per repository directory across multiple agents', () => {
+  it('deduplicates commitsToday per repository directory across sequential handoffs', () => {
     const t0 = 1_700_000_000_000
     applyReport({
       runId: 'agent-a',
@@ -114,6 +115,20 @@ describe('Atomic disk cache and exact byte measurement', () => {
       model: 'Claude Opus',
       commitsToday: 5,
     }, t0)
+
+    // Second agent cannot claim ~/Documents/Projects/stacks while agent-a is still there
+    expect(() => applyReport({
+      runId: 'agent-b',
+      lane: 'bg',
+      mode: 'cli',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Codex',
+      commitsToday: 7,
+    }, t0 + 500)).toThrow(DirectoryConflictError)
+
+    // Once agent-a leaves, agent-b can claim ~/Documents/Projects/stacks and ledger deduplicates to max(5, 7) = 7
+    removeRun({ runId: 'agent-a' }, t0 + 800)
     applyReport({
       runId: 'agent-b',
       lane: 'bg',
@@ -135,7 +150,7 @@ describe('Atomic disk cache and exact byte measurement', () => {
 
     const state = getBirdseyeState(listRules(), t0 + 3000)
     expect(state.totals.commitsToday).toBe(9)
-    expect(state.totals.active).toBe(3)
+    expect(state.totals.active).toBe(2)
     expect(state.totals.urgent).toBe(0)
     expect(state.totals.done).toBe(0)
   })
@@ -354,6 +369,7 @@ describe('Zero-button lane and mode state machine', () => {
       lane: 'bg',
       mode: 'done',
       app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
       model: 'Antigravity Neon',
       done: 'Finished core/maps',
       next: 'Waiting for next prompt',
@@ -363,6 +379,7 @@ describe('Zero-button lane and mode state machine', () => {
       lane: 'bg',
       mode: 'done',
       app: 'home',
+      dir: '~/Documents/Projects/home',
       model: 'Codex',
       done: 'Finished compat sweep',
       next: 'Waiting for next prompt',
@@ -409,7 +426,7 @@ describe('Zero-button lane and mode state machine', () => {
     expect(cleared?.suggestion).toBeNull()
   })
 
-  it('refuses premature done while tasks run and isolates distinct agent runIds in the same dir', () => {
+  it('refuses premature done while tasks run and blocks any second agent in the same directory', () => {
     const t0 = 1_700_000_000_000
 
     // Premature done while detail says running tests -> kept in homeLane as cli
@@ -441,8 +458,8 @@ describe('Zero-button lane and mode state machine', () => {
       next: 'Waiting for next prompt',
     }, t0 + 1_000)
 
-    // Agent B (different runId) starts coding in the exact same directory: must NOT delete or overwrite Agent A's Done card
-    applyReport({
+    // Agent B (different runId) trying to report in the exact same directory is strictly blocked (even though Agent A is Done)
+    expect(() => applyReport({
       runId: 'agent-bbbb33334444',
       lane: 'bg',
       mode: 'coding',
@@ -453,15 +470,10 @@ describe('Zero-button lane and mode state machine', () => {
       commitsToday: 2,
       done: 'Started upgrade',
       next: 'Bump stacks packages',
-    }, t0 + 2_000)
+    }, t0 + 2_000)).toThrow(DirectoryConflictError)
 
-    const postlineRuns = readRuns().filter(r => r.app === 'postline')
-    expect(postlineRuns.map(r => r.id).sort()).toEqual(['agent-aaaa11112222', 'agent-bbbb33334444'])
-    expect(postlineRuns.find(r => r.id === 'agent-aaaa11112222')?.lane).toBe('done')
-    expect(postlineRuns.find(r => r.id === 'agent-bbbb33334444')?.lane).toBe('bg')
-
-    // A legacy report without runId must NEVER hijack an existing session-scoped `agent-*` card
-    const legacyReport = applyReport({
+    // Legacy report without runId is also strictly blocked from entering an occupied directory
+    expect(() => applyReport({
       lane: 'active',
       mode: 'coding',
       app: 'postline',
@@ -469,11 +481,27 @@ describe('Zero-button lane and mode state machine', () => {
       model: 'Antigravity Neon',
       done: 'Legacy script ping',
       next: 'Continue work',
-    }, t0 + 3_000)
-    expect(legacyReport.run.id.startsWith('agent-')).toBe(false)
-    expect(readRuns().find(r => r.id === 'agent-aaaa11112222')?.lane).toBe('done')
+    }, t0 + 3_000)).toThrow(DirectoryConflictError)
 
-    // removeRun with an explicit runId that does not exist must NEVER fall through to deleting sibling cards
+    // Agent A's Done card remains completely intact and untouched
+    const postlineRuns = readRuns().filter(r => r.app === 'postline')
+    expect(postlineRuns.map(r => r.id)).toEqual(['agent-aaaa11112222'])
+    expect(postlineRuns[0]?.lane).toBe('done')
+
+    // Existing agent in ~/Documents/Projects/home cannot pivot into occupied ~/Documents/Projects/postline
+    expect(() => applyReport({
+      runId: 'agent-061689ce1bd4',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
+      model: 'Antigravity',
+      done: 'Attempted pivot',
+      next: 'Should be blocked',
+    }, t0 + 3_500)).toThrow(DirectoryConflictError)
+    expect(readRuns().find(r => r.id === 'agent-061689ce1bd4')?.dir).toBe('~/Documents/Projects/home')
+
+    // removeRun with an explicit runId that does not exist must NEVER fall through to deleting Agent A
     const missingLeave = removeRun({
       runId: 'agent-cccc55556666',
       dir: '~/Documents/Projects/postline',
@@ -482,7 +510,23 @@ describe('Zero-button lane and mode state machine', () => {
     }, t0 + 4_000)
     expect(missingLeave.removed).toBeNull()
     expect(readRuns().some(r => r.id === 'agent-aaaa11112222')).toBe(true)
-    expect(readRuns().some(r => r.id === 'agent-bbbb33334444')).toBe(true)
+
+    // Once Agent A leaves via /unreport, Agent B is immediately allowed to claim ~/Documents/Projects/postline
+    removeRun({ runId: 'agent-aaaa11112222' }, t0 + 4_500)
+    const allowedB = applyReport({
+      runId: 'agent-bbbb33334444',
+      lane: 'bg',
+      mode: 'coding',
+      modeDetail: 'Stacks 0.76.26 upgrade',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
+      model: 'Antigravity',
+      commitsToday: 2,
+      done: 'Started upgrade',
+      next: 'Bump stacks packages',
+    }, t0 + 5_000)
+    expect(allowedB.run.id).toBe('agent-bbbb33334444')
+    expect(allowedB.run.lane).toBe('bg')
   })
 
   it('pivots a single agent card across directories while preserving prior repo commits and clearing stale branch', () => {
@@ -555,8 +599,8 @@ describe('Zero-button lane and mode state machine', () => {
     expect(second.run.mode).toBe('done')
     expect(readRuns().filter(r => r.app === 'craft').length).toBe(1)
 
-    // A genuinely different provider in the same repo remains its own separate card
-    const claude = applyReport({
+    // A different provider trying to enter the same occupied directory is blocked until the first leaves
+    expect(() => applyReport({
       lane: 'active',
       mode: 'coding',
       app: 'craft',
@@ -564,14 +608,13 @@ describe('Zero-button lane and mode state machine', () => {
       model: 'Claude Opus',
       done: 'Reviewing Swift bridge',
       next: 'Check macOS tray',
-    }, t0 + 120_000)
+    }, t0 + 120_000)).toThrow(DirectoryConflictError)
 
-    expect(claude.run.id).not.toBe(first.run.id)
-    // First provider's Done card must NOT be deleted when a different provider starts coding in the same repo
-    expect(readRuns().filter(r => r.app === 'craft').length).toBe(2)
+    expect(readRuns().filter(r => r.app === 'craft').length).toBe(1)
 
-    // Both providers coexist cleanly in Done
-    applyReport({
+    // Once the first agent leaves, Claude Opus can claim ~/Documents/Projects/craft cleanly
+    removeRun({ runId: first.run.id }, t0 + 150_000)
+    const claude = applyReport({
       lane: 'active',
       mode: 'done',
       app: 'craft',
@@ -581,7 +624,8 @@ describe('Zero-button lane and mode state machine', () => {
       next: 'Waiting for next prompt',
     }, t0 + 180_000)
 
-    expect(readRuns().filter(r => r.app === 'craft' && r.lane === 'done').length).toBe(2)
+    expect(claude.run.id).not.toBe(first.run.id)
+    expect(readRuns().filter(r => r.app === 'craft' && r.lane === 'done').length).toBe(1)
   })
 })
 
@@ -596,12 +640,13 @@ describe('8-hour cache pruner and persistent standing rules', () => {
     expect(seeded.length).toBe(DEFAULT_STANDING_RULES.length)
     const customRule = addRule('Always keep PRs under 5 files', 'commits', t0)
 
-    // Create 1 older session card (>8h) and 1 recent session card (<8h)
+    // Create 1 older session card (>8h) and 1 recent session card (<8h) in separate directories
     applyReport({
       runId: 'older-worker',
       lane: 'bg',
       mode: 'coding',
       app: 'old-app',
+      dir: '~/Documents/Projects/old-app',
       model: 'Codex',
       done: 'Old work',
       next: 'Waiting on next turn',
@@ -612,6 +657,7 @@ describe('8-hour cache pruner and persistent standing rules', () => {
       lane: 'active',
       mode: 'cli',
       app: 'new-app',
+      dir: '~/Documents/Projects/new-app',
       model: 'Antigravity Neon',
       done: 'Recent edit',
       next: 'Running tests',
@@ -709,12 +755,13 @@ describe('8-hour cache pruner and persistent standing rules', () => {
   it('auto-clears urgent overseer notes when matching or final urgent runs resolve or leave', () => {
     const t0 = 1_700_000_000_000
 
-    // Two agents enter urgent state
+    // Two agents in distinct repos enter urgent state
     applyReport({
       runId: 'training-run',
       lane: 'semibg',
       mode: 'question',
       app: 'hq.training',
+      dir: '~/Documents/Projects/training',
       model: 'Antigravity Neon',
       done: '2454 tests green',
       next: 'Push to main',
@@ -726,6 +773,7 @@ describe('8-hour cache pruner and persistent standing rules', () => {
       lane: 'active',
       mode: 'question',
       app: 'postline',
+      dir: '~/Documents/Projects/postline',
       model: 'Claude Opus',
       done: 'OAuth wired',
       next: 'Finish connect',
@@ -765,12 +813,13 @@ describe('8-hour cache pruner and persistent standing rules', () => {
     expect(untaggedTraining.level).toBe('urgent')
     expect(readOverseerNotes().length).toBe(4)
 
-    // Unrelated non-urgent worker ping must not wipe urgent notes
+    // Unrelated non-urgent worker ping in its own repo must not wipe urgent notes
     applyReport({
       runId: 'stacks-bg',
       lane: 'bg',
       mode: 'coding',
       app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
       model: 'Codex',
       done: 'Updated router',
       next: 'Run tests',

@@ -597,6 +597,34 @@ function looksLikeRunningTask(detail: string | undefined, next: string | undefin
   return false
 }
 
+function normalizeDirKey(dir: string): string {
+  const trimmed = dir.trim()
+  if (trimmed === '/' || trimmed === '~')
+    return trimmed
+  return trimmed.replace(/\/+$/, '')
+}
+
+export class DirectoryConflictError extends Error {
+  readonly existing: AgentRun
+  readonly dir: string
+
+  constructor(dir: string, existing: AgentRun) {
+    super(
+      `Directory ${dir} is already claimed by ${existing.id} (${existing.model}, ${existing.lane}/${existing.mode}). Multiple agents in one directory are not allowed; use that existing agent or run /unreport (birdseye leave --run ${existing.id}) first.`,
+    )
+    this.name = 'DirectoryConflictError'
+    this.dir = dir
+    this.existing = existing
+  }
+}
+
+export function findDirectoryConflict(dir: string, excludeRunId: string): AgentRun | null {
+  const target = normalizeDirKey(dir)
+  if (!target)
+    return null
+  return readRuns().find(other => other.id !== excludeRunId && normalizeDirKey(other.dir) === target) ?? null
+}
+
 export function applyReport(payload: ReportPayload, now = Date.now()): { run: AgentRun, event: IngestEvent } {
   const rawDir = payload.dir?.trim() || process.cwd()
   const dir = shortenHomePath(rawDir)
@@ -625,6 +653,11 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
       existing = familyMatch
     }
   }
+
+  const nextDir = payload.dir?.trim() ? dir : (existing?.dir || dir)
+  const dirConflict = findDirectoryConflict(nextDir, id)
+  if (dirConflict)
+    throw new DirectoryConflictError(nextDir, dirConflict)
 
   const homeLane: BaseLane = isBaseLane(payload.lane)
     ? payload.lane
@@ -675,7 +708,6 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     || (existing && (!payload.origin || payload.origin === existing.origin) ? existing.originLabel : '')
     || (origin === 'self' ? 'Self' : 'Chris')
 
-  const nextDir = payload.dir?.trim() ? dir : (existing?.dir || dir)
   const dirChanged = Boolean(existing && payload.dir?.trim() && existing.dir !== nextDir)
   if (dirChanged && existing && existing.commitsToday > 0)
     recordRepoCommitsToday(existing.dir || existing.app, existing.commitsToday, now)

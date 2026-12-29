@@ -133,6 +133,27 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     expect(reportData.ok).toBe(true)
     expect(reportData.run.lane).toBe('active')
 
+    // Second agent attempting to report in the exact same directory is rejected with HTTP 409 Conflict
+    const conflictRes = await fetch(`${serverHandle.url}/api/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        runId: 'srv-second-agent',
+        lane: 'bg',
+        mode: 'coding',
+        app: 'birdseye',
+        dir: '~/Documents/Projects/birdseye',
+        model: 'Claude Opus',
+        done: 'Attempted second agent',
+        next: 'Should be blocked',
+      }),
+    })
+    expect(conflictRes.status).toBe(409)
+    const conflictData = await conflictRes.json()
+    expect(conflictData.ok).toBe(false)
+    expect(conflictData.code).toBe('DIRECTORY_CONFLICT')
+    expect(conflictData.conflict.id).toBe('srv-test-run')
+
     // Overseer note validation + creation
     const badNote = await fetch(`${serverHandle.url}/api/overseer`, {
       method: 'POST',

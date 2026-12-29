@@ -30,6 +30,11 @@ export const DEFAULT_STANDING_RULES: Array<{ id: string, category: RuleCategory,
     category: 'workflow',
     text: 'Abstract framework bugs or missing capabilities upward into stacks, stx, or craft instead of adding local app workarounds.',
   },
+  {
+    id: 'rule-one-agent-per-dir',
+    category: 'workflow',
+    text: 'Never run multiple agents in the same directory; Birdseye enforces one agent per directory (even if Done) and blocks any second agent (HTTP 409 / exit 2) until the existing agent runs /unreport (birdseye leave) or moves to another directory.',
+  },
 ]
 
 export function normalizeRuleCategory(value: unknown): RuleCategory {

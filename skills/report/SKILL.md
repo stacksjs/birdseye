@@ -37,7 +37,8 @@ Parse optional modifiers from the user message:
 - **Model & Session Identity**:
   - Pass your clean human-readable model label with `--model` (for example `"Antigravity Neon"`, `"Claude Opus"`, `"Claude Sonnet"`, `"Codex"`, or `"Gemini Flash"`).
   - Birdseye automatically detects your unique per-agent runtime session ID (`ANTIGRAVITY_SOURCE_METADATA` `conversationId`, Claude Code / Codex / Cursor session env vars, or terminal pane ID) and assigns one directory-independent `agent-<12-hex>` card ID per session.
-  - Parallel agents working in the same repository each keep their own isolated card and never overwrite each other. If you pivot from one repository to another in the same conversation, Birdseye updates your single card in place while preserving the previous repo's commits in today's ledger.
+  - **Strict One Agent Per Directory**: Birdseye allows at most **one** agent card per directory at any time (even if the existing card is `Done`). If another agent already claims that directory, `birdseye report` exits with code `2` (`BLOCKED - Directory ... is already claimed by ...`). When you see exit code `2`, **STOP immediately** without editing files or running git commands in that directory, report the conflict to the user, and wait until the other session runs `/unreport` (`birdseye leave`) or the user switches you to another repo.
+  - If you pivot to a free repository in the same conversation, Birdseye updates your single card in place while preserving the previous repo's commits in today's ledger.
   - Only pass `--run "<id>"` if you explicitly want to pin a custom card ID.
 
 ## 2. Standard 3-Field Report Format (Every Call)
@@ -154,4 +155,4 @@ If you resolve a specific Overseer summary or `URGENT` note that was tracking yo
 
 ## 5. Fail-Open Guarantee
 
-`birdseye report` is strictly one-way and fail-open (3000ms timeout, saves locally to `~/.cache/birdseye/` and exits `0` when the dashboard is offline). Never delay, abort, or fail the user's actual engineering task because of Birdseye.
+`birdseye report` is strictly one-way and fail-open when the dashboard is offline (3000ms timeout, saves locally to `~/.cache/birdseye/` and exits `0`). The only intentional non-zero exit is **exit code `2` (`DIRECTORY_CONFLICT`)** when another agent already owns the same directory, in which case you must stop and inform the user instead of editing files there.

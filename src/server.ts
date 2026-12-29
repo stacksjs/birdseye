@@ -12,6 +12,7 @@ import {
   clearOverseerNotes,
   clearSuggestion,
   clearWorkdayProgress,
+  DirectoryConflictError,
   getBirdseyeState,
   pruneExpiredCache,
   readWorkdayProgress,
@@ -298,18 +299,39 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         if (!body)
           return jsonResponse({ ok: false, error: 'Invalid JSON report payload' }, 400)
 
-        const { run, event } = applyReport(body as ReportPayload)
-        const nextState = getCurrentState()
-        broadcastState(nextState)
-        if (githubPollIntervalMs > 0 && Date.now() - lastGitHubSyncAt > 20_000)
-          void triggerGitHubSync()
-        return jsonResponse({
-          ok: true,
-          run,
-          event,
-          cache: nextState.cache,
-          totals: nextState.totals,
-        })
+        try {
+          const { run, event } = applyReport(body as ReportPayload)
+          const nextState = getCurrentState()
+          broadcastState(nextState)
+          if (githubPollIntervalMs > 0 && Date.now() - lastGitHubSyncAt > 20_000)
+            void triggerGitHubSync()
+          return jsonResponse({
+            ok: true,
+            run,
+            event,
+            cache: nextState.cache,
+            totals: nextState.totals,
+          })
+        }
+        catch (err) {
+          if (err instanceof DirectoryConflictError) {
+            return jsonResponse({
+              ok: false,
+              code: 'DIRECTORY_CONFLICT',
+              error: err.message,
+              conflict: {
+                id: err.existing.id,
+                app: err.existing.app,
+                dir: err.existing.dir,
+                model: err.existing.model,
+                lane: err.existing.lane,
+                mode: err.existing.mode,
+              },
+            }, 409)
+          }
+          const message = err instanceof Error ? err.message : 'Failed to apply report'
+          return jsonResponse({ ok: false, error: message }, 400)
+        }
       }
 
       if (method === 'POST' && pathname === '/api/overseer') {

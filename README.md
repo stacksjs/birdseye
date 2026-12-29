@@ -112,7 +112,7 @@ birdseye install-skills
 Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 
 - `GET /` - STX wallboard UI hydrated with SSR state and live SSE stream
-- `POST /api/report` - One-way agent report ingest
+- `POST /api/report` - One-way agent report ingest (enforces strict one agent per directory; returns `409 Conflict` if another agent already claims that directory)
 - `POST /api/leave`, `DELETE /api/run/:id` - Remove an agent card from dashboard and `/oversee` while preserving today's commits
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)

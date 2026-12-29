@@ -42,6 +42,7 @@ When the user invokes **`/oversee suggest`** (or asks what to do next for idle/`
 
 1. Inspect each target `Done` card's `id`, `app`, `dir`, `done`, and `commitsToday`, plus all persistent rules from `birdseye rules list`.
    - Skip any card in `Active` or `CLI Mode`, and skip any `Done` card that has active work running in the same `dir` or still mentions an in-flight background build/test/CI task.
+   - **One Agent Per Directory**: Never suggest dispatching a second agent into a directory that already has a Birdseye card (even if `Done`). Always reuse the existing chat for that directory or have that card run `/unreport` (`birdseye leave`) first, because Birdseye strictly blocks a second agent in the same directory (`HTTP 409` / exit `2`).
 2. For each target `Done` card, craft a concrete, high-leverage, ready-to-paste prompt that MUST embed:
    - The `/report` prefix (plus `origin: chris` or `origin: self` when relevant).
    - All relevant standing rules from `birdseye rules list`.

@@ -6,6 +6,7 @@ import {
   clearDiskCache,
   clearOverseerNotes,
   clearWorkdayProgress,
+  DirectoryConflictError,
   isDisplayLane,
   isWorkMode,
   normalizeWorkdayStatus,
@@ -393,6 +394,13 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
       },
       REPORT_TIMEOUT_MS,
     )
+    if (res.status === 409) {
+      const errMsg = res.data && typeof res.data === 'object' && 'error' in res.data
+        ? String((res.data as { error: unknown }).error)
+        : `Directory ${dir} is already claimed by another agent. Multiple agents in one directory are not allowed.`
+      process.stderr.write(`birdseye: BLOCKED - ${errMsg}\n`)
+      return 2
+    }
     if (res.ok) {
       const responseData = res.data as { run?: AgentRun } | null
       const storedKey = responseData?.run?.id ?? runKey
@@ -423,7 +431,11 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
       writeThrottleEntry(saved.run.id, entry)
     process.stderr.write(`birdseye: server not running on 127.0.0.1:${port} (saved locally)\n`)
   }
-  catch {
+  catch (err) {
+    if (err instanceof DirectoryConflictError) {
+      process.stderr.write(`birdseye: BLOCKED - ${err.message}\n`)
+      return 2
+    }
     process.stderr.write(`birdseye: server not running on 127.0.0.1:${port} (skipped)\n`)
   }
   return 0
