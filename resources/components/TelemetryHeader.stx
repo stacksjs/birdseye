@@ -136,11 +136,21 @@
         <span class="shrink-0 h-2 w-2 rounded-full dot-done"></span>
         <span class="truncate">Done</span>
       </span>
-      <span
-        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
-        :class="doneCount() > 0 ? 'chip-done' : 'chip-surface'"
-        :text="doneCount()"
-      >0</span>
+      <span class="flex gap-1.5 items-center shrink-0">
+        <span
+          class="flex gap-1 items-center px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full chip-ai"
+          :show="doneSuggestionsCount() > 0"
+          title="Overseer AI suggestions ready to paste"
+        >
+          <span class="text-xs i-hugeicons-sparkles"></span>
+          <span :text="doneSuggestionsCount()">0</span>
+        </span>
+        <span
+          class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+          :class="doneCount() > 0 ? 'chip-done' : 'chip-surface'"
+          :text="doneCount()"
+        >0</span>
+      </span>
     </button>
   </nav>
 </header>

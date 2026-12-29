@@ -18,11 +18,29 @@
       <span class="text-xs ink-muted" :text="selectedLaneMeta().subtitle"></span>
     </div>
 
-    <span
-      class="px-3 py-1 font-medium text-xs rounded-full chip-urgent"
-      :show="urgentCount() > 0 && selectedLane() !== 'urgent'"
-      :text="urgentCount() + (urgentCount() === 1 ? ' urgent question waiting in Urgent tab' : ' urgent questions waiting in Urgent tab')"
-    ></span>
+    <div class="flex flex-wrap gap-2 items-center">
+      <span
+        class="flex gap-1.5 items-center px-3 py-1 font-semibold text-xs rounded-full chip-ai"
+        :show="doneSuggestionsCount() > 0 && selectedLane() === 'done'"
+      >
+        <span class="text-xs i-hugeicons-sparkles"></span>
+        <span :text="doneSuggestionsCount() + (doneSuggestionsCount() === 1 ? ' Overseer prompt ready to paste' : ' Overseer prompts ready to paste')"></span>
+      </span>
+
+      <span
+        class="flex gap-1.5 items-center px-3 py-1 font-semibold text-xs rounded-full chip-ai"
+        :show="doneSuggestionsCount() > 0 && selectedLane() !== 'done'"
+      >
+        <span class="text-xs i-hugeicons-sparkles"></span>
+        <span :text="doneSuggestionsCount() + (doneSuggestionsCount() === 1 ? ' AI suggestion ready in Done tab' : ' AI suggestions ready in Done tab')"></span>
+      </span>
+
+      <span
+        class="px-3 py-1 font-medium text-xs rounded-full chip-urgent"
+        :show="urgentCount() > 0 && selectedLane() !== 'urgent'"
+        :text="urgentCount() + (urgentCount() === 1 ? ' urgent question waiting in Urgent tab' : ' urgent questions waiting in Urgent tab')"
+      ></span>
+    </div>
   </div>
 
   <div

@@ -39,6 +39,15 @@
         :show="run.lane === 'urgent'"
         :text="'Returns to ' + run.homeLane"
       ></span>
+
+      <span
+        class="flex gap-1.5 items-center px-2.5 py-1 font-semibold text-xs whitespace-nowrap rounded-full chip-ai"
+        :show="Boolean(run.suggestion)"
+      >
+        <span class="shrink-0 h-1.5 w-1.5 rounded-full dot-ai-pulse"></span>
+        <span class="text-xs i-hugeicons-sparkles"></span>
+        <span>Overseer prompt ready</span>
+      </span>
     </div>
 
     <div
@@ -77,6 +86,35 @@
       <span class="opacity-50">&middot;</span>
       <span class="font-semibold" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
     </div>
+  </div>
+
+  <div class="flex flex-col gap-3 p-4 sm:p-5 rounded-2xl ai-suggestion-well" :show="Boolean(run.suggestion)">
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <div class="flex flex-wrap gap-2 items-center min-w-0">
+        <span class="shrink-0 text-base i-hugeicons-sparkles ink-ai"></span>
+        <span class="font-semibold text-sm ink-ai" :text="run.suggestion ? 'AI suggestion: ' + run.suggestion.summary : ''"></span>
+        <span
+          class="tabular-nums text-xs ink-muted"
+          :text="run.suggestion ? run.suggestion.author + ' - ' + formatAge(run.suggestion.updatedAt, clockNow()) : ''"
+        ></span>
+      </div>
+
+      <button
+        type="button"
+        data-copy-prompt="true"
+        class="flex gap-1.5 items-center px-3 py-1.5 font-semibold text-xs whitespace-nowrap rounded-full copy-pill"
+        :class="copiedId() === run.id ? 'chip-done' : 'chip-ai'"
+        @click="copyPrompt(run)"
+      >
+        <span
+          class="text-sm"
+          :class="copiedId() === run.id ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01'"
+        ></span>
+        <span :text="copiedId() === run.id ? 'Copied prompt' : 'Copy prompt'">Copy prompt</span>
+      </button>
+    </div>
+
+    <pre class="overflow-x-auto m-0 p-3.5 break-words font-mono-code leading-relaxed text-xs whitespace-pre-wrap rounded-xl select-all ink-primary prompt-well" :text="run.suggestion ? run.suggestion.prompt : ''"></pre>
   </div>
 
   <div class="grid gap-3 grid-cols-1 lg:grid-cols-3">

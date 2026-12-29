@@ -38,6 +38,10 @@
   --tone-done: #16a34a;
   --ink-done: #166534;
   --chip-done: rgba(22, 163, 74, 0.14);
+
+  --tone-ai: #7c3aed;
+  --ink-ai: #5b21b6;
+  --chip-ai: rgba(124, 58, 237, 0.14);
 }
 
 :root.dark,
@@ -77,6 +81,10 @@
   --tone-done: #4ade80;
   --ink-done: #86efac;
   --chip-done: rgba(74, 222, 128, 0.16);
+
+  --tone-ai: #a78bfa;
+  --ink-ai: #ddd6fe;
+  --chip-ai: rgba(167, 139, 250, 0.2);
 }
 
 html,
@@ -201,6 +209,10 @@ body {
   color: var(--ink-done);
 }
 
+.ink-ai {
+  color: var(--ink-ai);
+}
+
 .chip-urgent {
   background-color: var(--chip-urgent);
   color: var(--ink-urgent);
@@ -224,6 +236,40 @@ body {
 .chip-done {
   background-color: var(--chip-done);
   color: var(--ink-done);
+}
+
+.chip-ai {
+  background-color: var(--chip-ai);
+  color: var(--ink-ai);
+}
+
+.ai-suggestion-well {
+  background-color: color-mix(in srgb, var(--tone-ai) 12%, var(--surface-well));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--tone-ai) 12%, transparent);
+}
+
+.prompt-well {
+  background-color: var(--surface-card);
+}
+
+.copy-pill {
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.copy-pill:hover {
+  transform: translateY(-1px);
+}
+
+.copy-pill:focus-visible {
+  box-shadow: 0 0 0 2px var(--tone-ai);
+  outline: none;
+}
+
+.dot-ai-pulse {
+  background-color: var(--tone-ai);
+  animation: birdseye-pulse 1.8s ease-in-out infinite;
 }
 
 .postit-card {
@@ -353,6 +399,7 @@ body {
   .dot-live,
   .dot-reconnecting,
   .dot-urgent-pulse,
+  .dot-ai-pulse,
   .card-enter {
     animation: none;
   }
