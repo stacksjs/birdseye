@@ -89,6 +89,154 @@ const htmlColorModeAttr = forcedColorMode || ''
     </div>
   </div>
 
+  <div
+    class="flex fixed inset-0 z-50 items-center justify-center p-4 sm:p-6 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Combined workday progress breakdown"
+    :show="workdayOpen()"
+    @click="closeWorkdayModal()"
+  >
+    <div
+      class="flex flex-col gap-4 p-5 sm:p-6 max-h-[85vh] max-w-3xl w-full rounded-3xl modal-card"
+      @click.stop
+    >
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+          <div class="flex items-center justify-center shrink-0 h-9 w-9 rounded-xl chip-done">
+            <span class="text-lg i-hugeicons-check-list"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap gap-2 items-center">
+              <h2 class="m-0 font-semibold text-base tracking-tight ink-primary">Workday Progress</h2>
+              <span class="px-2.5 py-0.5 font-medium tabular-nums text-xs whitespace-nowrap rounded-full chip-surface" :text="workdayDateLabel()"></span>
+              <span
+                class="flex gap-1 items-center px-2.5 py-0.5 font-semibold tabular-nums text-xs whitespace-nowrap rounded-full chip-strong"
+                :title="commitsTooltip()"
+              >
+                <span class="text-xs i-hugeicons-git-commit"></span>
+                <span :text="commitsToday() + (commitsToday() === 1 ? ' commit' : ' commits')">0 commits</span>
+              </span>
+            </div>
+            <p
+              class="m-0 mt-0.5 tabular-nums text-xs ink-muted"
+              :text="workday() ? 'Summarized by ' + workday().author + ' - ' + formatAge(workday().updatedAt, clockNow()) : 'Run /oversee workday to summarize combined progress across all agents'"
+            ></p>
+          </div>
+        </div>
+
+        <div class="flex gap-2 items-center shrink-0">
+          <button
+            type="button"
+            data-copy-workday="true"
+            class="flex gap-1.5 items-center px-3.5 py-2 font-semibold text-xs whitespace-nowrap rounded-full copy-pill"
+            :class="workdayCopied() ? 'chip-done' : 'chip-semibg'"
+            :show="workdayItems().length > 0 || liveFallbackItems().length > 0"
+            @click="copyWorkdaySummary()"
+          >
+            <span
+              class="text-sm"
+              :class="workdayCopied() ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01'"
+            ></span>
+            <span :text="workdayCopied() ? 'Copied breakdown' : 'Copy breakdown'">Copy breakdown</span>
+          </button>
+
+          <button
+            type="button"
+            data-close-workday="true"
+            class="flex gap-1 items-center px-3 py-2 font-medium text-xs whitespace-nowrap rounded-full chip-surface copy-pill"
+            @click="closeWorkdayModal()"
+            aria-label="Close workday progress modal"
+          >
+            <span class="text-xs i-hugeicons-cancel-01"></span>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2 px-4 py-3.5 rounded-2xl workday-overview-well" :show="Boolean(workday())">
+        <div class="flex flex-wrap gap-2 items-center justify-between">
+          <p class="m-0 font-semibold text-sm ink-primary" :text="workday() ? workday().headline : ''"></p>
+          <div class="flex flex-wrap gap-1.5 items-center tabular-nums text-xs">
+            <span class="px-2 py-0.5 font-semibold whitespace-nowrap rounded-full chip-done" :show="workdayShippedCount() > 0" :text="workdayShippedCount() + ' Shipped'"></span>
+            <span class="px-2 py-0.5 font-semibold whitespace-nowrap rounded-full chip-semibg" :show="workdayInProgressCount() > 0" :text="workdayInProgressCount() + ' In progress'"></span>
+            <span class="px-2 py-0.5 font-semibold whitespace-nowrap rounded-full chip-urgent" :show="workdayBlockedCount() > 0" :text="workdayBlockedCount() + ' Blocked'"></span>
+          </div>
+        </div>
+        <p class="m-0 leading-relaxed text-xs ink-secondary" :show="Boolean(workday() && workday().overview)" :text="workday() && workday().overview ? workday().overview : ''"></p>
+      </div>
+
+      <div class="flex overflow-y-auto flex-1 flex-col gap-3 min-h-0">
+        <ol
+          class="flex flex-col gap-2.5 m-0 p-0 list-none"
+          data-workday-list="true"
+          :show="workdayItems().length > 0"
+        >
+          <li
+            class="flex gap-3 items-start p-3.5 sm:p-4 rounded-2xl report-well"
+            :for="item in workdayItems()"
+            :key="item.id"
+          >
+            <span
+              class="flex items-center justify-center shrink-0 mt-0.5 h-6 w-6 font-semibold tabular-nums text-xs rounded-full"
+              :class="item.status === 'shipped' ? 'chip-done' : item.status === 'blocked' ? 'chip-urgent' : 'chip-semibg'"
+              :text="item.order"
+            ></span>
+            <div class="flex flex-1 flex-col gap-1.5 min-w-0">
+              <div class="flex flex-wrap gap-2 items-center">
+                <span class="font-semibold text-xs ink-primary" :text="item.app"></span>
+                <span
+                  class="px-2 py-0.5 font-semibold text-xs whitespace-nowrap rounded-full"
+                  :class="item.status === 'shipped' ? 'chip-done' : item.status === 'blocked' ? 'chip-urgent' : 'chip-semibg'"
+                  :text="formatWorkdayStatus(item.status)"
+                ></span>
+                <span
+                  class="px-2 py-0.5 font-medium tabular-nums text-xs whitespace-nowrap rounded-full chip-surface"
+                  :show="Boolean(item.detail)"
+                  :text="item.detail || ''"
+                ></span>
+              </div>
+              <p class="m-0 break-words leading-relaxed text-sm ink-secondary" :text="item.summary"></p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="flex flex-col gap-3" :show="workdayItems().length === 0">
+          <div class="flex flex-col gap-1.5 p-4 rounded-2xl report-well">
+            <p class="m-0 font-semibold text-sm ink-primary">No Overseer workday summary published yet today</p>
+            <p class="m-0 leading-relaxed text-xs ink-secondary">
+              Run <code class="font-mono-code">/oversee workday</code> in your Overseer chat to combine, deduplicate, and summarize every agent's progress into a clean ordered list here.
+            </p>
+          </div>
+
+          <div class="flex flex-col gap-2" :show="liveFallbackItems().length > 0">
+            <span class="px-1 font-semibold text-xs tracking-wide uppercase ink-muted">Live snapshots currently on board</span>
+            <ol class="flex flex-col gap-2 m-0 p-0 list-none">
+              <li
+                class="flex gap-3 items-start p-3 rounded-2xl report-well"
+                :for="item in liveFallbackItems()"
+                :key="item.id"
+              >
+                <span
+                  class="flex items-center justify-center shrink-0 mt-0.5 h-6 w-6 font-semibold tabular-nums text-xs rounded-full"
+                  :class="item.status === 'shipped' ? 'chip-done' : item.status === 'blocked' ? 'chip-urgent' : 'chip-semibg'"
+                  :text="item.order"
+                ></span>
+                <div class="flex flex-1 flex-col gap-1 min-w-0">
+                  <div class="flex flex-wrap gap-2 items-center">
+                    <span class="font-semibold text-xs ink-primary" :text="item.app"></span>
+                    <span class="px-2 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-surface" :text="item.detail"></span>
+                  </div>
+                  <p class="m-0 break-words leading-relaxed text-xs ink-secondary" :text="item.summary"></p>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script client>
     const STATUS_ORDER = ['urgent', 'active', 'cli', 'done']
     const STATUS_META = {
@@ -149,6 +297,8 @@ const htmlColorModeAttr = forcedColorMode || ''
     const sidebarTab = state('overseer')
     const promptRunId = state('')
     const copiedId = state('')
+    const workdayOpen = state(false)
+    const workdayCopied = state(false)
 
     const activePromptRun = derived(() => {
       const id = promptRunId()
@@ -157,6 +307,39 @@ const htmlColorModeAttr = forcedColorMode || ''
       const found = board().runs.find(r => r.id === id)
       return found && found.suggestion ? found : null
     })
+
+    const workday = derived(() => board().workday || null)
+    const workdayItems = derived(() => {
+      const wd = workday()
+      if (!wd || !Array.isArray(wd.items))
+        return []
+      return wd.items.map((item, idx) => ({ ...item, order: idx + 1 }))
+    })
+    const liveFallbackItems = derived(() =>
+      board().runs.map((run, idx) => ({
+        id: run.id,
+        order: idx + 1,
+        app: run.app,
+        status: cardCategory(run) === 'done' ? 'shipped' : cardCategory(run) === 'urgent' ? 'blocked' : 'in-progress',
+        summary: run.done,
+        detail: run.commitsToday > 0
+          ? run.commitsToday + (run.commitsToday === 1 ? ' commit' : ' commits')
+          : run.model,
+      })),
+    )
+    const workdayDateLabel = derived(() => {
+      const wd = workday()
+      if (wd && wd.date)
+        return wd.date
+      const nowDate = new Date(clockNow())
+      const yr = nowDate.getFullYear()
+      const mo = String(nowDate.getMonth() + 1).padStart(2, '0')
+      const dy = String(nowDate.getDate()).padStart(2, '0')
+      return yr + '-' + mo + '-' + dy
+    })
+    const workdayShippedCount = derived(() => workdayItems().filter(i => i.status === 'shipped').length)
+    const workdayInProgressCount = derived(() => workdayItems().filter(i => i.status === 'in-progress').length)
+    const workdayBlockedCount = derived(() => workdayItems().filter(i => i.status === 'blocked').length)
 
     function openPromptModal(run) {
       if (run && run.suggestion)
@@ -167,9 +350,29 @@ const htmlColorModeAttr = forcedColorMode || ''
       promptRunId.set('')
     }
 
+    function openWorkdayModal() {
+      workdayOpen.set(true)
+    }
+
+    function closeWorkdayModal() {
+      workdayOpen.set(false)
+    }
+
+    function formatWorkdayStatus(status) {
+      if (status === 'shipped')
+        return 'Shipped'
+      if (status === 'blocked')
+        return 'Blocked'
+      return 'In progress'
+    }
+
     useEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && promptRunId())
-        closePromptModal()
+      if (event.key === 'Escape') {
+        if (promptRunId())
+          closePromptModal()
+        else if (workdayOpen())
+          closeWorkdayModal()
+      }
     })
 
     function toggleSidebar() {
@@ -185,6 +388,37 @@ const htmlColorModeAttr = forcedColorMode || ''
       copiedId.set('')
     }, 2000)
     resetCopied.stop()
+
+    const resetWorkdayCopied = useTimeout(() => {
+      workdayCopied.set(false)
+    }, 2000)
+    resetWorkdayCopied.stop()
+
+    async function copyWorkdaySummary() {
+      const wd = workday()
+      const list = workdayItems().length > 0 ? workdayItems() : liveFallbackItems()
+      if (list.length === 0)
+        return
+      const lines = []
+      lines.push(wd ? wd.headline + ' (' + wd.date + ')' : 'Workday Progress (' + workdayDateLabel() + ')')
+      if (wd && wd.overview)
+        lines.push(wd.overview)
+      lines.push('')
+      for (const item of list) {
+        const detail = item.detail ? ' (' + item.detail + ')' : ''
+        lines.push(item.order + '. [' + item.status + '] ' + item.app + ': ' + item.summary + detail)
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(lines.join('\n'))
+          workdayCopied.set(true)
+          resetWorkdayCopied.start()
+        }
+        catch {
+          // Ignore clipboard permission errors
+        }
+      }
+    }
 
     async function copyPrompt(run) {
       if (!run || !run.suggestion || !run.suggestion.prompt)

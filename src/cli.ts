@@ -1,7 +1,19 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { applyReport, clearDiskCache, clearOverseerNotes, isDisplayLane, isWorkMode, removeOverseerNote, removeRun } from './cache'
+import {
+  applyReport,
+  clearDiskCache,
+  clearOverseerNotes,
+  clearWorkdayProgress,
+  isDisplayLane,
+  isWorkMode,
+  normalizeWorkdayStatus,
+  readWorkdayProgress,
+  removeOverseerNote,
+  removeRun,
+  saveWorkdayProgress,
+} from './cache'
 import { inspectGitWorkspace } from './git'
 import {
   atomicWriteFile,
@@ -33,6 +45,9 @@ import type {
   TaskOrigin,
   ThrottleEntry,
   ThrottleMap,
+  WorkdayItemStatus,
+  WorkdayProgress,
+  WorkdayProgressPayload,
   WorkMode,
 } from './types'
 
@@ -224,6 +239,16 @@ export function formatStateSummary(state: BirdseyeState): string {
       lines.push(`  - [${note.level.toUpperCase()}] (${note.id}) ${note.title} (${note.author}): ${note.body}`)
   }
 
+  if (state.workday && state.workday.items.length > 0) {
+    lines.push('')
+    lines.push(`WORKDAY PROGRESS (${state.workday.date} - ${state.workday.items.length} items by ${state.workday.author}): ${state.workday.headline}`)
+    for (let i = 0; i < state.workday.items.length; i += 1) {
+      const item = state.workday.items[i]!
+      const detailPart = item.detail ? ` (${item.detail})` : ''
+      lines.push(`  ${i + 1}. [${item.status}] ${item.app}: ${item.summary}${detailPart}`)
+    }
+  }
+
   if (state.rules.length > 0) {
     lines.push('')
     lines.push(`STANDING RULES (${state.rules.length}):`)
@@ -252,6 +277,8 @@ Usage:
   birdseye state [--json] [--port 4199]
   birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"] [--run "<id>"] [--app "<name>"] [--replace]
   birdseye note remove <note-id> | clear [--level info|warn|urgent|done]
+  birdseye workday --headline "<title>" [--overview "<text>"] [--author "<name>"] [--append] (--items "<lines|json|->" | --file "<path>")
+  birdseye workday show [--json] | clear
   birdseye suggest [--run "<id>" | --app "<name>"] --summary "<short summary>" --prompt "<prompt or ->" [--prompt-file "<path>"] [--author "<name>"]
   birdseye rules list | add "<text>" [--category git|commits|stack|workflow|general] | remove <id>
   birdseye clean [--port 4199]
@@ -585,6 +612,212 @@ async function handleNote(positionals: string[], flags: Record<string, string | 
   }
 }
 
+export function parseWorkdayItemsInput(raw: string): WorkdayProgressPayload['items'] {
+  const trimmed = raw.trim()
+  if (!trimmed)
+    return []
+
+  if (trimmed.startsWith('[')) {
+    const parsed = JSON.parse(trimmed) as unknown
+    if (!Array.isArray(parsed))
+      throw new Error('JSON workday items must be an array')
+    const out: WorkdayProgressPayload['items'] = []
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object')
+        continue
+      const obj = entry as Record<string, unknown>
+      const summary = typeof obj.summary === 'string' ? obj.summary.trim() : ''
+      if (!summary)
+        continue
+      const app = typeof obj.app === 'string' && obj.app.trim() ? obj.app.trim() : 'Fleet'
+      const status: WorkdayItemStatus = typeof obj.status === 'string'
+        ? normalizeWorkdayStatus(obj.status)
+        : 'shipped'
+      const detail = typeof obj.detail === 'string' && obj.detail.trim() ? obj.detail.trim() : undefined
+      const agents = Array.isArray(obj.agents)
+        ? obj.agents.filter((a): a is string => typeof a === 'string' && Boolean(a.trim())).map(a => a.trim())
+        : undefined
+      out.push({
+        app,
+        summary,
+        status,
+        ...(detail ? { detail } : {}),
+        ...(agents && agents.length > 0 ? { agents } : {}),
+      })
+    }
+    return out
+  }
+
+  const items: WorkdayProgressPayload['items'] = []
+  for (const rawLine of trimmed.split('\n')) {
+    let line = rawLine.trim()
+    if (!line || line.startsWith('#'))
+      continue
+    line = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '').trim()
+    if (!line)
+      continue
+
+    // Support pipe-delimited format: "app | summary | status | detail"
+    if (line.includes(' | ')) {
+      const parts = line.split(' | ').map(part => part.trim())
+      const app = parts[0] || 'Fleet'
+      const summary = parts[1] || ''
+      if (!summary)
+        continue
+      const status = parts[2] ? normalizeWorkdayStatus(parts[2]) : 'shipped'
+      const detail = parts[3] || undefined
+      items.push({ app, summary, status, ...(detail ? { detail } : {}) })
+      continue
+    }
+
+    // Support markdown bullet format: "[shipped|in-progress|blocked] app: summary"
+    let status: WorkdayItemStatus = 'shipped'
+    const tagMatch = line.match(/^\[(shipped|done|completed|in-progress|in_progress|wip|active|cli|blocked|urgent)\]\s*/i)
+    if (tagMatch) {
+      status = normalizeWorkdayStatus(tagMatch[1])
+      line = line.slice(tagMatch[0].length).trim()
+    }
+
+    let app = 'Fleet'
+    let summary = line
+    const colonIdx = line.indexOf(': ')
+    if (colonIdx > 0 && colonIdx <= 40) {
+      const candidateApp = line.slice(0, colonIdx).trim()
+      if (candidateApp && !/\s{2,}/.test(candidateApp)) {
+        app = candidateApp
+        summary = line.slice(colonIdx + 2).trim()
+      }
+    }
+
+    if (summary)
+      items.push({ app, summary, status })
+  }
+  return items
+}
+
+async function handleWorkday(positionals: string[], flags: Record<string, string | boolean>): Promise<number> {
+  const port = portFlag(flags)
+  const subcommand = positionals[0]?.trim()
+
+  if (subcommand === 'show' || subcommand === 'get') {
+    const asJson = boolFlag(flags, 'json')
+    let workday: WorkdayProgress | null = null
+    try {
+      const res = await fetchJson(`${baseUrl(port)}/api/workday`, { method: 'GET' }, API_TIMEOUT_MS)
+      if (res.ok && res.data && typeof res.data === 'object' && 'workday' in res.data)
+        workday = (res.data as { workday: WorkdayProgress | null }).workday
+    }
+    catch {
+      workday = readWorkdayProgress()
+    }
+
+    if (asJson) {
+      writeOut(JSON.stringify(workday))
+      return 0
+    }
+    if (!workday) {
+      writeOut('No workday breakdown published yet today.')
+      return 0
+    }
+    writeOut(`Workday Progress (${workday.date}) - ${workday.headline}`)
+    if (workday.overview)
+      writeOut(workday.overview)
+    for (let i = 0; i < workday.items.length; i += 1) {
+      const item = workday.items[i]!
+      const detailPart = item.detail ? ` (${item.detail})` : ''
+      writeOut(`  ${i + 1}. [${item.status}] ${item.app}: ${item.summary}${detailPart}`)
+    }
+    return 0
+  }
+
+  if (subcommand === 'clear' || subcommand === 'reset') {
+    try {
+      const res = await fetchJson(`${baseUrl(port)}/api/workday`, { method: 'DELETE' }, API_TIMEOUT_MS)
+      if (res.ok) {
+        writeOut('Cleared today workday progress breakdown.')
+        return 0
+      }
+    }
+    catch {
+      // Fall back to local clear when server is offline
+    }
+    clearWorkdayProgress()
+    writeOut('Cleared today workday progress breakdown locally.')
+    return 0
+  }
+
+  const headline = stringFlag(flags, 'headline', 'title')?.trim()
+  const overview = stringFlag(flags, 'overview', 'body')?.trim()
+  const author = stringFlag(flags, 'author')?.trim() || 'Overseer'
+  const append = boolFlag(flags, 'append')
+  const itemsFile = stringFlag(flags, 'file', 'items-file')?.trim()
+  let rawItems = stringFlag(flags, 'items', 'item')
+
+  if (itemsFile) {
+    if (!existsSync(itemsFile)) {
+      process.stderr.write(`birdseye workday: file not found: ${itemsFile}\n`)
+      return 1
+    }
+    rawItems = readFileSync(itemsFile, 'utf8')
+  }
+  else if (rawItems === '-' || boolFlag(flags, 'stdin')) {
+    rawItems = readFileSync(0, 'utf8')
+  }
+
+  let items: WorkdayProgressPayload['items'] = []
+  if (rawItems) {
+    try {
+      items = parseWorkdayItemsInput(rawItems)
+    }
+    catch (err) {
+      process.stderr.write(`birdseye workday: invalid items input (${err instanceof Error ? err.message : 'parse error'})\n`)
+      return 1
+    }
+  }
+
+  if (items.length === 0) {
+    process.stderr.write(
+      'birdseye workday requires --items "<lines|json|->" or --file "<path>" (or subcommand: show | clear)\n',
+    )
+    return 1
+  }
+
+  const payload: WorkdayProgressPayload = {
+    ...(headline ? { headline } : {}),
+    ...(overview ? { overview } : {}),
+    items,
+    author,
+    append,
+  }
+
+  try {
+    const res = await fetchJson(
+      `${baseUrl(port)}/api/workday`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      API_TIMEOUT_MS,
+    )
+    if (res.ok && res.data && typeof res.data === 'object' && 'workday' in res.data) {
+      const saved = (res.data as { workday: WorkdayProgress }).workday
+      writeOut(`Updated workday progress (${saved.items.length} item${saved.items.length === 1 ? '' : 's'}): ${saved.headline}`)
+      return 0
+    }
+    const errMsg = res.data && typeof res.data === 'object' && 'error' in res.data
+      ? String((res.data as { error: unknown }).error)
+      : `HTTP ${res.status}`
+    process.stderr.write(`birdseye: failed to save workday progress (${errMsg})\n`)
+    return 1
+  }
+  catch {
+    const saved = saveWorkdayProgress(payload)
+    writeOut(`Updated workday progress locally (${saved.items.length} item${saved.items.length === 1 ? '' : 's'}): ${saved.headline}`)
+    return 0
+  }
+}
+
 async function handleSuggest(flags: Record<string, string | boolean>): Promise<number> {
   const port = portFlag(flags)
   const runId = stringFlag(flags, 'run', 'id')?.trim()
@@ -818,6 +1051,9 @@ export async function runCli(argv: string[]): Promise<number> {
       return handleState(flags)
     case 'note':
       return handleNote(positionals.slice(1), flags)
+    case 'workday':
+    case 'progress':
+      return handleWorkday(positionals.slice(1), flags)
     case 'suggest':
       return handleSuggest(flags)
     case 'rules':

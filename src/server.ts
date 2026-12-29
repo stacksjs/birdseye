@@ -11,10 +11,13 @@ import {
   clearDiskCache,
   clearOverseerNotes,
   clearSuggestion,
+  clearWorkdayProgress,
   getBirdseyeState,
   pruneExpiredCache,
+  readWorkdayProgress,
   removeOverseerNote,
   removeRun,
+  saveWorkdayProgress,
 } from './cache'
 import { fetchGitHubCommitsToday } from './github'
 import { ensureDir, getPort, getRunsDir } from './paths'
@@ -29,6 +32,7 @@ import type {
   PruneResult,
   ReportPayload,
   SuggestPayload,
+  WorkdayProgressPayload,
 } from './types'
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..')
@@ -109,7 +113,8 @@ function runsStateFingerprint(state: BirdseyeState): string {
     .map(r => `${r.id}:${r.updatedAt}:${r.lane}:${r.mode}:${r.suggestion?.updatedAt ?? 0}`)
     .join('|')
   const notesSig = state.overseerNotes.map(n => n.id).join(',')
-  return `${runsSig}#${notesSig}`
+  const workdaySig = state.workday ? `${state.workday.updatedAt}:${state.workday.items.length}` : '0'
+  return `${runsSig}#${notesSig}#${workdaySig}`
 }
 
 export function createBirdseyeServer(options: BirdseyeServerOptions = {}): BirdseyeServerHandle {
@@ -347,6 +352,38 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const nextState = getCurrentState()
         broadcastState(nextState)
         return jsonResponse({ ok: true, removed, overseerNotes: nextState.overseerNotes })
+      }
+
+      if (method === 'GET' && pathname === '/api/workday') {
+        return jsonResponse({ workday: readWorkdayProgress() })
+      }
+
+      if (method === 'POST' && pathname === '/api/workday') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON workday payload' }, 400)
+
+        const payload = body as unknown as WorkdayProgressPayload
+        if (!Array.isArray(payload.items) || payload.items.length === 0)
+          return jsonResponse({ ok: false, error: 'At least one workday item is required' }, 400)
+
+        try {
+          const workday = saveWorkdayProgress(payload)
+          const nextState = getCurrentState()
+          broadcastState(nextState)
+          return jsonResponse({ ok: true, workday }, 201)
+        }
+        catch (err) {
+          const message = err instanceof Error ? err.message : 'Failed to save workday progress'
+          return jsonResponse({ ok: false, error: message }, 400)
+        }
+      }
+
+      if (method === 'DELETE' && pathname === '/api/workday') {
+        const removed = clearWorkdayProgress()
+        const nextState = getCurrentState()
+        broadcastState(nextState)
+        return jsonResponse({ ok: true, removed, workday: null })
       }
 
       if (method === 'POST' && pathname === '/api/suggest') {

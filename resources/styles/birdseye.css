@@ -248,6 +248,10 @@ body {
 
 .ai-suggestion-well {
   background-color: color-mix(in srgb, var(--tone-ai) 12%, var(--surface-well));
+}
+
+.workday-overview-well {
+  background-color: color-mix(in srgb, var(--tone-done) 11%, var(--surface-well));
   box-shadow: 0 2px 10px color-mix(in srgb, var(--tone-ai) 12%, transparent);
 }
 

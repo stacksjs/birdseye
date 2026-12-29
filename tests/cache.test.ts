@@ -9,6 +9,7 @@ import {
   clearDiskCache,
   clearOverseerNotes,
   clearSuggestion,
+  clearWorkdayProgress,
   formatBytes,
   getBirdseyeState,
   getCacheStats,
@@ -17,9 +18,11 @@ import {
   readEvents,
   readOverseerNotes,
   readRuns,
+  readWorkdayProgress,
   removeOverseerNote,
   removeRun,
   resetPruneMeta,
+  saveWorkdayProgress,
 } from '../src/cache'
 import { fetchGitHubCommitsToday, parseGitHubCommitsResponse } from '../src/github'
 import { getCacheDir, getRulesFile, getRunsDir } from '../src/paths'
@@ -799,5 +802,46 @@ describe('8-hour cache pruner and persistent standing rules', () => {
       next: 'Running tests',
     }, t0 + 800)
     expect(readOverseerNotes().map(n => n.id)).toEqual([infoSummary.id])
+  })
+
+  it('persists combined workday progress all day, supports append, and resets at local midnight', () => {
+    const morning = new Date(2026, 11, 29, 9, 0, 0).getTime()
+    const evening = new Date(2026, 11, 29, 19, 0, 0).getTime()
+    const nextDay = new Date(2026, 11, 30, 8, 0, 0).getTime()
+
+    const initial = saveWorkdayProgress({
+      headline: 'Shipped OAuth hardening and session isolation',
+      overview: 'Combined work across postline and birdseye.',
+      author: 'Antigravity Neon',
+      items: [
+        { app: 'postline', summary: 'Closed #130 LinkedIn OAuth', status: 'shipped', detail: '6 commits' },
+        { app: 'stacks', summary: 'Upgrading core email templates', status: 'in-progress' },
+      ],
+    }, morning)
+
+    expect(initial.items.length).toBe(2)
+    expect(initial.date).toBe('2026-12-29')
+
+    // 10h later on the same calendar day: 8h log pruning must NOT wipe today's workday breakdown
+    pruneExpiredCache(evening)
+    const afterEveningPrune = readWorkdayProgress(evening)
+    expect(afterEveningPrune?.items.length).toBe(2)
+
+    // Append mode adds new milestones onto today's list
+    const appended = saveWorkdayProgress({
+      append: true,
+      author: 'Antigravity Neon',
+      items: [
+        { app: 'stx', summary: 'Waiting on release publish run', status: 'blocked' },
+      ],
+    }, evening + 1000)
+    expect(appended.items.length).toBe(3)
+    expect(appended.headline).toBe('Shipped OAuth hardening and session isolation')
+    expect(getBirdseyeState(listRules(), evening + 2000).workday?.items.length).toBe(3)
+
+    // Midnight rollover resets workday breakdown cleanly
+    expect(readWorkdayProgress(nextDay)).toBeNull()
+    pruneExpiredCache(nextDay)
+    expect(clearWorkdayProgress()).toBe(false)
   })
 })

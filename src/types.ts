@@ -3,6 +3,7 @@ export type DisplayLane = BaseLane | 'urgent' | 'done'
 export type WorkMode = 'coding' | 'cli' | 'question' | 'done'
 export type TaskOrigin = 'chris' | 'self'
 export type OverseerLevel = 'info' | 'warn' | 'urgent' | 'done'
+export type WorkdayItemStatus = 'shipped' | 'in-progress' | 'blocked'
 export type RuleCategory = 'git' | 'commits' | 'stack' | 'workflow' | 'general'
 
 export interface OverseerSuggestion {
@@ -105,10 +106,40 @@ export interface BirdseyeTotals {
   suggestionsReady: number
 }
 
+export interface WorkdayProgressItem {
+  id: string
+  /** Repo or project name (e.g. "postline", "stacks", "birdseye") */
+  app: string
+  /** Combined accomplishment or progress summary */
+  summary: string
+  /** Current milestone status */
+  status: WorkdayItemStatus
+  /** Optional highlight detail (e.g. "6 commits", "PR #130 merged") */
+  detail?: string
+  /** Optional list of contributing agents/models */
+  agents?: string[]
+}
+
+export interface WorkdayProgress {
+  /** Local calendar date YYYY-MM-DD */
+  date: string
+  /** Combined headline for the workday */
+  headline: string
+  /** Optional short overview written by the Overseer */
+  overview?: string
+  /** Ordered list of combined work breakdown items */
+  items: WorkdayProgressItem[]
+  /** Overseer author label */
+  author: string
+  /** Epoch ms when last updated */
+  updatedAt: number
+}
+
 export interface BirdseyeState {
   runs: AgentRun[]
   events: IngestEvent[]
   overseerNotes: OverseerNote[]
+  workday: WorkdayProgress | null
   rules: StandingRule[]
   cache: CacheStats
   totals: BirdseyeTotals
@@ -151,6 +182,21 @@ export interface SuggestPayload {
   summary: string
   prompt: string
   author?: string
+}
+
+export interface WorkdayProgressPayload {
+  headline?: string
+  overview?: string
+  items: Array<{
+    id?: string
+    app: string
+    summary: string
+    status?: WorkdayItemStatus
+    detail?: string
+    agents?: string[]
+  }>
+  author?: string
+  append?: boolean
 }
 
 export interface LeavePayload {

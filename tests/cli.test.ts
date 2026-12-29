@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRuns, resetPruneMeta } from '../src/cache'
-import { formatStateSummary, parseCliArgs, runCli, shouldThrottleReport } from '../src/cli'
+import { formatStateSummary, parseCliArgs, parseWorkdayItemsInput, runCli, shouldThrottleReport } from '../src/cli'
 import { extractRepoNameFromRemote, inspectGitWorkspace } from '../src/git'
 import { ALL_SESSION_ENV_KEYS, computeAgentRunKey, detectAgentSessionId } from '../src/paths'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
@@ -637,6 +637,40 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
     expect(state.overseerNotes.length).toBe(1)
     expect(state.rules.some((r: { text: string }) => r.text.includes('verify SSE stream'))).toBe(true)
 
+    // Workday progress CLI command (markdown bullets, append, show, clear)
+    expect(parseWorkdayItemsInput('- [shipped] postline: Closed #130\n2. [in-progress] stacks: Upgrading email\nbirdseye | Added workday modal | shipped | 2 commits')).toEqual([
+      { app: 'postline', summary: 'Closed #130', status: 'shipped' },
+      { app: 'stacks', summary: 'Upgrading email', status: 'in-progress' },
+      { app: 'birdseye', summary: 'Added workday modal', status: 'shipped', detail: '2 commits' },
+    ])
+
+    const workdayItemsFile = join(tempRoot, 'workday-items.txt')
+    writeFileSync(
+      workdayItemsFile,
+      '- [shipped] postline: Closed #130 LinkedIn OAuth\n- [in-progress] stacks: Running security scan\n',
+    )
+    expect(await runCli([
+      'workday',
+      '--port',
+      portStr,
+      '--author',
+      'Antigravity Neon',
+      '--headline',
+      'Combined workday progress',
+      '--overview',
+      'Two repos progressed cleanly.',
+      '--file',
+      workdayItemsFile,
+    ])).toBe(0)
+
+    const withWorkday = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(withWorkday.workday.items.length).toBe(2)
+    expect(formatStateSummary(withWorkday)).toContain('WORKDAY PROGRESS')
+    expect(await runCli(['workday', 'show', '--port', portStr])).toBe(0)
+    expect(await runCli(['workday', 'clear', '--port', portStr])).toBe(0)
+    const afterWorkdayClear = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(afterWorkdayClear.workday).toBeNull()
+
     expect(await runCli(['clean', '--port', portStr])).toBe(0)
 
     state = await (await fetch(`${serverHandle.url}/api/state`)).json()
@@ -992,7 +1026,9 @@ describe('Skills installer and LaunchAgent helper', () => {
     // Real repository /oversee and /report skills document the 4 live activity categories
     const overseeSkill = readFileSync(join(process.cwd(), 'skills', 'oversee', 'SKILL.md'), 'utf8')
     expect(overseeSkill).toContain('/oversee suggest')
+    expect(overseeSkill).toContain('/oversee workday')
     expect(overseeSkill).toContain('birdseye suggest')
+    expect(overseeSkill).toContain('birdseye workday')
     expect(overseeSkill).toContain('CLI Mode')
 
     const reportSkill = readFileSync(join(process.cwd(), 'skills', 'report', 'SKILL.md'), 'utf8')

@@ -76,6 +76,17 @@ birdseye note --level urgent --run "<run-id>" --app "<app>" --author "Antigravit
 birdseye note remove <note-id>
 birdseye note clear [--level urgent]
 
+# Publish or inspect the combined Workday Progress breakdown (used by /oversee workday)
+birdseye workday --author "Antigravity Neon" \
+  --headline "Shipped LinkedIn OAuth, Craft 0.0.616 builds, and Birdseye isolation" \
+  --overview "Combined progress across active repos today." \
+  --items - <<'EOF'
+- [shipped] postline: Closed #130 LinkedIn OAuth and verified live publish
+- [in-progress] stacks: Upgrading core email templates and running lint
+EOF
+birdseye workday show
+birdseye workday clear
+
 # Attach a ready-to-paste next prompt directly onto a Done card (used by /oversee suggest)
 birdseye suggest --app stacks --author "Antigravity Neon" \
   --summary "Harden core/events type definitions" \
@@ -106,6 +117,7 @@ Bound strictly to `127.0.0.1` (`BIRDSEYE_PORT`, default `4199`):
 - `GET /api/state` - Full `BirdseyeState` JSON (`Cache-Control: private, no-store`)
 - `GET /api/stream` - Realtime SSE stream (`event: state`, `event: prune`, 25s `: ping` keepalive)
 - `POST /api/overseer`, `DELETE /api/overseer`, `DELETE /api/overseer/:id` - Post, replace, clear, or dismiss Overseer notes (8h TTL)
+- `GET /api/workday`, `POST /api/workday`, `DELETE /api/workday` - Read, publish/append, or clear today's combined Workday Progress breakdown (resets daily)
 - `POST /api/suggest`, `DELETE /api/suggest/:runId` - Attach or clear an Overseer AI suggestion and ready-to-paste prompt on a card
 - `GET /api/rules`, `POST /api/rules`, `DELETE /api/rules/:id` - Persistent standing rules API
 - `DELETE /api/cache` - Clear ephemeral disk cache immediately

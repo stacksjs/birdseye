@@ -55,6 +55,22 @@
 
       <button
         type="button"
+        data-open-workday="true"
+        class="flex gap-1.5 items-center px-3.5 py-1.5 font-semibold whitespace-nowrap rounded-full copy-pill"
+        :class="workdayOpen() ? 'filter-tab-done' : workdayItems().length > 0 ? 'chip-done' : 'chip-surface'"
+        @click="openWorkdayModal()"
+      >
+        <span class="text-sm i-hugeicons-check-list"></span>
+        <span>Workday Progress</span>
+        <span
+          class="px-1.5 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+          :class="workdayItems().length > 0 ? 'chip-done' : 'chip-strong'"
+          :text="workdayItems().length"
+        >0</span>
+      </button>
+
+      <button
+        type="button"
         data-toggle-sidebar="true"
         class="flex gap-1.5 items-center px-3.5 py-1.5 font-semibold whitespace-nowrap rounded-full copy-pill"
         :class="sidebarOpen() ? 'filter-tab-semibg' : overseerNotes().length > 0 ? 'chip-ai' : 'chip-surface'"

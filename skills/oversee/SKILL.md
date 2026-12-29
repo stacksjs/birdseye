@@ -2,20 +2,22 @@
 name: oversee
 description: >-
   Promote this agent to the optional bird's-eye Overseer for all active Birdseye
-  agents. Activate ONLY when the user explicitly invokes /oversee or
-  /oversee suggest (to attach ready-to-paste next prompts onto Done cards).
+  agents. Activate ONLY when the user explicitly invokes /oversee,
+  /oversee suggest (to attach ready-to-paste next prompts onto Done cards), or
+  /oversee workday (to publish the combined workday progress breakdown).
 ---
 
 # Birdseye Fleet Overseer Skill (`/oversee`)
 
 You have been promoted to the optional bird's-eye **Overseer** for all agents reporting to the local Birdseye Focus Whiteboard (`http://127.0.0.1:4199`).
 
-Only run this workflow when the user explicitly invokes `/oversee` (including `/oversee suggest`).
+Only run this workflow when the user explicitly invokes `/oversee` (including `/oversee suggest` and `/oversee workday`).
 
 ## Supported Invocations
 
 - **`/oversee`** - Run a full fleet triage sweep across the 4 live categories (`Urgent` -> `Done` -> `Active` / `CLI Mode`), answer questions, manage standing rules, and keep the Live Summaries sidebar clean.
 - **`/oversee suggest [app ...]`** - Queue ready-to-paste next prompts directly onto `Done` cards on the Birdseye board using `birdseye suggest`, without dumping full prompts into chat. If specific app name(s) or priorities are included (for example `/oversee suggest stacks home` or `/oversee suggest focus on Chris P1 items`), target those cards; otherwise queue suggestions for every genuinely idle `Done` card that does not already have one.
+- **`/oversee workday`** - Combine, deduplicate, and summarize ALL agents' work across the workday into a clean ordered breakdown (`<ol>` / `<li>`) published to the Birdseye **Workday Progress** button via `birdseye workday`.
 
 ## 1. Pull Live Fleet State First
 
@@ -62,7 +64,30 @@ EOF
 5. Never spam `birdseye suggest` unprompted; only attach card suggestions when the user invokes `/oversee suggest` or asks what to do next for `Done` cards.
 6. Once the user copies the prompt from Birdseye and the worker resumes (`coding` or `cli`), Birdseye automatically clears the suggestion from that card.
 
-## 3. Mode B: `/oversee` Triage Sweep (Strict Priority Order)
+## 3. Mode B: `/oversee workday` (Combined Workday Progress Breakdown)
+
+When the user invokes **`/oversee workday`** (or asks for a combined workday progress summary / end-of-day breakdown):
+
+1. Inspect `birdseye state --json` (all `runs`, recent `events`, `totals.commitsToday`, and any existing `workday` items already published today so earlier completed work is never dropped).
+2. Combine and deduplicate accomplishments across every active, CLI-mode, urgent, and done agent into a crisp, human-readable ordered list grouped cleanly by project/milestone (shipped work first, then in-progress work, then any active blockers).
+3. Publish the combined breakdown straight to the Birdseye **Workday Progress** modal via `birdseye workday` (pass `--append` only if appending extra items; omit `--append` to publish a clean deduplicated full-day breakdown):
+
+```bash
+birdseye workday \
+  --author "<your model label>" \
+  --headline "<1-line combined headline for today>" \
+  --overview "<1-2 sentence executive rollup across repos and commits>" \
+  --items - <<'EOF'
+- [shipped] postline: Closed #130 with live LinkedIn 202611 publish proof and OAuth hardening (6 commits)
+- [shipped] birdseye: Added per-agent session IDs, persistent cards, and Workday Progress modal
+- [in-progress] stacks: Upgrading core email layout and running security scan
+- [blocked] stx: Waiting on release workflow verification for v0.2.1098
+EOF
+```
+
+4. Keep your chat reply concise (1-2 lines confirming the combined Workday Progress breakdown is live under the **Workday Progress** button on `http://127.0.0.1:4199/`).
+
+## 4. Mode C: `/oversee` Triage Sweep (Strict Priority Order)
 
 On normal `/oversee` check-ins, present your fleet sweep in strict priority order:
 
@@ -75,7 +100,7 @@ On normal `/oversee` check-ins, present your fleet sweep in strict priority orde
 3. **3rd - Active (Writing Code) and CLI Mode (Running Background Tasks)**:
    - Summarize active coding work (`Active`) and running builds/tests/CI checks (`CLI Mode`), highlight cross-repo dependencies, spot duplicate work across repos, and flag any stalled or drifting workers (remembering not to overload this 16 GB Mac with too many simultaneous heavy CLI builds).
 
-## 4. Standing Rules Management
+## 5. Standing Rules Management
 
 Whenever the user adds, refines, or removes a standing rule (for example git author identity, conventional commits, STX/ts-css rules, or sequential Mac commands), persist it immediately so future Overseer sessions inherit it automatically:
 
@@ -85,7 +110,7 @@ birdseye rules add "<standing rule text>" --category <git|commits|stack|workflow
 birdseye rules remove <rule-id>
 ```
 
-## 5. Post Concise Board Summaries and Dismiss Resolved Notes
+## 6. Post Concise Board Summaries and Dismiss Resolved Notes
 
 Keep the Birdseye **Live Summaries -> Overseer** sidebar crisp and noise-free:
 
@@ -114,6 +139,6 @@ birdseye note \
 
 Never use em-dashes or separator en-dashes in notes, rules, or card suggestions.
 
-## 6. Respect Repository Boundaries
+## 7. Respect Repository Boundaries
 
 As Overseer, your job is to monitor, triage, manage standing rules, attach next-prompt suggestions to `Done` cards, and keep fleet summaries clean. Do not silently edit code in other repositories unless the user explicitly asks you to do so.

@@ -25,6 +25,10 @@ export function getOverseerFile(): string {
   return join(getCacheDir(), 'overseer.json')
 }
 
+export function getWorkdayFile(): string {
+  return join(getCacheDir(), 'workday.json')
+}
+
 export function getThrottleFile(): string {
   return join(getCacheDir(), 'throttle.json')
 }

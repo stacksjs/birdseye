@@ -116,6 +116,13 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('data-sidebar-tab="overseer"')
     expect(html).toContain('data-clear-urgent-notes="true"')
     expect(html).toContain('data-dismiss-note="true"')
+    expect(html).toContain('data-open-workday="true"')
+    expect(html).toContain('data-close-workday="true"')
+    expect(html).toContain('data-copy-workday="true"')
+    expect(html).toContain('data-workday-list="true"')
+    expect(html).toContain('Workday Progress')
+    expect(html).toContain('<ol')
+    expect(html).toContain('<li')
     expect(html).toContain('.i-hugeicons-copy-01')
     expect(html).toContain('.i-hugeicons-sidebar-right-01')
     expect(html).toContain('.i-hugeicons-cancel-01')
@@ -128,7 +135,7 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(15)
+    expect(buttons.length).toBe(18)
     expect(buttons.every(tag =>
       tag.includes('data-filter-lane=')
       || tag.includes('data-view-prompt=')
@@ -137,7 +144,10 @@ describe('STX wallboard rendering and ts-css integration', () => {
       || tag.includes('data-toggle-sidebar=')
       || tag.includes('data-sidebar-tab=')
       || tag.includes('data-dismiss-note=')
-      || tag.includes('data-clear-urgent-notes='),
+      || tag.includes('data-clear-urgent-notes=')
+      || tag.includes('data-open-workday=')
+      || tag.includes('data-close-workday=')
+      || tag.includes('data-copy-workday='),
     )).toBe(true)
     expect(/<input\b/i.test(markupOnly)).toBe(false)
     expect(/<form\b/i.test(markupOnly)).toBe(false)
@@ -180,7 +190,10 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
         || tag.includes('data-toggle-sidebar=')
         || tag.includes('data-sidebar-tab=')
         || tag.includes('data-dismiss-note=')
-        || tag.includes('data-clear-urgent-notes='),
+        || tag.includes('data-clear-urgent-notes=')
+        || tag.includes('data-open-workday=')
+        || tag.includes('data-close-workday=')
+        || tag.includes('data-copy-workday='),
       )).toBe(true)
       expect(/<svg\b/i.test(source)).toBe(false)
       expect(/\bspace-y-/.test(source)).toBe(false)

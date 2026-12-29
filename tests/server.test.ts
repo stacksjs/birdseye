@@ -210,6 +210,35 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     expect(clearSuggestRes.status).toBe(200)
     expect((await clearSuggestRes.json()).run.suggestion).toBeNull()
 
+    // Workday progress endpoints (POST, GET, DELETE)
+    const workdayPost = await fetch(`${serverHandle.url}/api/workday`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        headline: 'Combined workday milestones',
+        overview: 'Shipped across 2 repos.',
+        author: 'Antigravity Neon',
+        items: [
+          { app: 'postline', summary: 'Verified LinkedIn OAuth', status: 'shipped', detail: '6 commits' },
+          { app: 'birdseye', summary: 'Added Workday Progress modal', status: 'shipped' },
+        ],
+      }),
+    })
+    expect(workdayPost.status).toBe(201)
+    const workdaySaved = await workdayPost.json()
+    expect(workdaySaved.workday.items.length).toBe(2)
+
+    const workdayGet = await fetch(`${serverHandle.url}/api/workday`)
+    expect(workdayGet.status).toBe(200)
+    expect((await workdayGet.json()).workday.headline).toBe('Combined workday milestones')
+
+    const stateWithWorkday = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(stateWithWorkday.workday.items.length).toBe(2)
+
+    const workdayDel = await fetch(`${serverHandle.url}/api/workday`, { method: 'DELETE' })
+    expect(workdayDel.status).toBe(200)
+    expect((await workdayDel.json()).workday).toBeNull()
+
     // Leave removes card from runs while keeping commitsToday = 4 intact
     const leaveRes = await fetch(`${serverHandle.url}/api/leave`, {
       method: 'POST',

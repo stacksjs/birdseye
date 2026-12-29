@@ -13,6 +13,7 @@ import {
   getThrottleFile,
   getTtlMinutes,
   getTtlMs,
+  getWorkdayFile,
   sanitizeSlug,
   shortenHomePath,
 } from './paths'
@@ -35,16 +36,22 @@ import type {
   SuggestPayload,
   TaskOrigin,
   ThrottleMap,
+  WorkdayItemStatus,
+  WorkdayProgress,
+  WorkdayProgressItem,
+  WorkdayProgressPayload,
   WorkMode,
 } from './types'
 
 const MAX_EVENTS = 100
 const MAX_OVERSEER_NOTES = 20
+const MAX_WORKDAY_ITEMS = 60
 
 const BASE_LANES = new Set<BaseLane>(['bg', 'semibg', 'active'])
 const DISPLAY_LANES = new Set<DisplayLane>(['bg', 'semibg', 'active', 'urgent', 'done'])
 const WORK_MODES = new Set<WorkMode>(['coding', 'cli', 'question', 'done'])
 const OVERSEER_LEVELS = new Set<OverseerLevel>(['info', 'warn', 'urgent', 'done'])
+const WORKDAY_STATUSES = new Set<WorkdayItemStatus>(['shipped', 'in-progress', 'blocked'])
 
 let lastPrunedAt: number | null = null
 let prunedTotal = 0
@@ -344,6 +351,136 @@ export function clearOverseerNotes(level?: OverseerLevel): number {
   if (removedCount > 0)
     atomicWriteFile(getOverseerFile(), JSON.stringify(remaining, null, 2))
   return removedCount
+}
+
+export function normalizeWorkdayStatus(raw?: string): WorkdayItemStatus {
+  const lowered = (raw ?? '').trim().toLowerCase()
+  if (lowered === 'shipped' || lowered === 'done' || lowered === 'completed' || lowered === 'complete')
+    return 'shipped'
+  if (lowered === 'blocked' || lowered === 'urgent' || lowered === 'stuck')
+    return 'blocked'
+  if (lowered === 'in-progress' || lowered === 'in_progress' || lowered === 'wip' || lowered === 'active' || lowered === 'cli')
+    return 'in-progress'
+  return WORKDAY_STATUSES.has(lowered as WorkdayItemStatus) ? (lowered as WorkdayItemStatus) : 'shipped'
+}
+
+export function readWorkdayProgress(now = Date.now()): WorkdayProgress | null {
+  const filePath = getWorkdayFile()
+  if (!existsSync(filePath))
+    return null
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as Partial<WorkdayProgress>
+    const today = localDateKey(now)
+    if (!parsed || parsed.date !== today || !Array.isArray(parsed.items))
+      return null
+    const items: WorkdayProgressItem[] = parsed.items
+      .filter((item): item is WorkdayProgressItem =>
+        Boolean(item && typeof item.summary === 'string' && item.summary.trim()),
+      )
+      .slice(0, MAX_WORKDAY_ITEMS)
+      .map((item, idx) => ({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `wd-${idx + 1}`,
+        app: typeof item.app === 'string' && item.app.trim() ? item.app.trim() : 'Fleet',
+        summary: item.summary.trim(),
+        status: normalizeWorkdayStatus(item.status),
+        ...(typeof item.detail === 'string' && item.detail.trim() ? { detail: item.detail.trim() } : {}),
+        ...(Array.isArray(item.agents) && item.agents.length > 0
+          ? { agents: item.agents.filter(a => typeof a === 'string' && a.trim()).map(a => a.trim()) }
+          : {}),
+      }))
+    if (items.length === 0)
+      return null
+    return {
+      date: today,
+      headline: typeof parsed.headline === 'string' && parsed.headline.trim()
+        ? parsed.headline.trim()
+        : `Workday progress (${today})`,
+      ...(typeof parsed.overview === 'string' && parsed.overview.trim() ? { overview: parsed.overview.trim() } : {}),
+      items,
+      author: typeof parsed.author === 'string' && parsed.author.trim() ? parsed.author.trim() : 'Overseer',
+      updatedAt: typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : now,
+    }
+  }
+  catch {
+    return null
+  }
+}
+
+export function saveWorkdayProgress(input: WorkdayProgressPayload, now = Date.now()): WorkdayProgress {
+  if (!Array.isArray(input.items) || input.items.length === 0)
+    throw new Error('At least one workday breakdown item is required')
+
+  const today = localDateKey(now)
+  const existing = input.append ? readWorkdayProgress(now) : null
+  const normalizedIncoming: WorkdayProgressItem[] = []
+
+  for (let i = 0; i < input.items.length; i += 1) {
+    const raw = input.items[i]
+    if (!raw || typeof raw.summary !== 'string' || !raw.summary.trim())
+      continue
+    const app = typeof raw.app === 'string' && raw.app.trim() ? raw.app.trim() : 'Fleet'
+    const summary = raw.summary.trim()
+    const status = normalizeWorkdayStatus(raw.status)
+    const detail = typeof raw.detail === 'string' ? raw.detail.trim() : ''
+    const agents = Array.isArray(raw.agents)
+      ? raw.agents.filter(a => typeof a === 'string' && a.trim()).map(a => a.trim())
+      : []
+    normalizedIncoming.push({
+      id: raw.id?.trim() || makeId(`wd${i + 1}`, now),
+      app,
+      summary,
+      status,
+      ...(detail ? { detail } : {}),
+      ...(agents.length > 0 ? { agents } : {}),
+    })
+  }
+
+  if (normalizedIncoming.length === 0)
+    throw new Error('At least one non-empty workday breakdown item is required')
+
+  const combinedItems = existing
+    ? [...existing.items, ...normalizedIncoming].slice(0, MAX_WORKDAY_ITEMS)
+    : normalizedIncoming.slice(0, MAX_WORKDAY_ITEMS)
+
+  const headline = input.headline?.trim()
+    || existing?.headline
+    || `Workday progress (${today})`
+  const overview = input.overview?.trim() ?? existing?.overview
+  const author = input.author?.trim() || existing?.author || 'Overseer'
+
+  const workday: WorkdayProgress = {
+    date: today,
+    headline,
+    ...(overview ? { overview } : {}),
+    items: combinedItems,
+    author,
+    updatedAt: now,
+  }
+
+  atomicWriteFile(getWorkdayFile(), JSON.stringify(workday, null, 2))
+  appendEvent({
+    id: makeId('workday', now),
+    ts: now,
+    lane: 'done',
+    mode: 'done',
+    app: 'birdseye',
+    model: author,
+    summary: `Workday progress updated (${combinedItems.length} item${combinedItems.length === 1 ? '' : 's'}): ${headline}`,
+  })
+  return workday
+}
+
+export function clearWorkdayProgress(): boolean {
+  const filePath = getWorkdayFile()
+  if (!existsSync(filePath))
+    return false
+  try {
+    unlinkSync(filePath)
+    return true
+  }
+  catch {
+    return false
+  }
 }
 
 function mentionsAppName(text: string, appName: string): boolean {
@@ -887,6 +1024,19 @@ export function pruneExpiredCache(now = Date.now()): PruneResult {
     }
   }
 
+  // Workday breakdown persists all day and only resets when local calendar date rolls over
+  const workdayFile = getWorkdayFile()
+  if (existsSync(workdayFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(workdayFile, 'utf8')) as { date?: string }
+      if (!parsed || parsed.date !== todayKey)
+        unlinkSync(workdayFile)
+    }
+    catch {
+      // Ignore corrupt workday file cleanup
+    }
+  }
+
   const changed = prunedRuns > 0 || prunedEvents > 0 || prunedNotes > 0
   if (changed) {
     lastPrunedAt = now
@@ -929,6 +1079,7 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   const runs = readRuns()
   const events = readEvents()
   const overseerNotes = readOverseerNotes()
+  const workday = readWorkdayProgress(now)
   const cache = getCacheStats()
 
   let active = 0
@@ -995,6 +1146,7 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
     runs,
     events,
     overseerNotes,
+    workday,
     rules,
     cache,
     totals: {
