@@ -401,6 +401,41 @@ function dismissResolvedUrgentNotes(
   return removedCount
 }
 
+const GENERIC_MODEL_NAMES = new Set(['', 'ai agent', 'agent', 'unknown'])
+
+function normalizeModelToken(model: string): string {
+  return model.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function isSameModelFamily(a: string, b: string): boolean {
+  const normA = normalizeModelToken(a)
+  const normB = normalizeModelToken(b)
+  if (normA === normB)
+    return true
+  if (GENERIC_MODEL_NAMES.has(normA) || GENERIC_MODEL_NAMES.has(normB))
+    return true
+  if (normA.startsWith(`${normB} `) || normA.startsWith(`${normB}-`) || normA.startsWith(`${normB}/`))
+    return true
+  if (normB.startsWith(`${normA} `) || normB.startsWith(`${normA}-`) || normB.startsWith(`${normA}/`))
+    return true
+  return false
+}
+
+function pickPreferredModelName(existingModel: string | undefined, incomingModel: string | undefined): string {
+  const existing = existingModel?.trim() || ''
+  const incoming = incomingModel?.trim() || ''
+  const normExisting = normalizeModelToken(existing)
+  const normIncoming = normalizeModelToken(incoming)
+  if (!incoming || GENERIC_MODEL_NAMES.has(normIncoming))
+    return existing || 'AI Agent'
+  if (!existing || GENERIC_MODEL_NAMES.has(normExisting))
+    return incoming
+  // Preserve the more specific name within the same family (e.g. "Antigravity Neon" over "Antigravity")
+  if (isSameModelFamily(existing, incoming) && normExisting.length > normIncoming.length && normExisting.startsWith(normIncoming))
+    return existing
+  return incoming
+}
+
 function looksLikeRunningTask(detail: string | undefined, next: string | undefined): boolean {
   const cleanDetail = (detail ?? '').trim()
   const cleanNext = (next ?? '').trim()
@@ -408,14 +443,15 @@ function looksLikeRunningTask(detail: string | undefined, next: string | undefin
   if (
     cleanDetail
     && !/\b(?:done|idle|complete|completed|finished)\b/i.test(cleanDetail)
-    && /\b(?:running|building|rebuilding|testing|compiling|verifying|watching|polling|in progress|executing)\b/i.test(cleanDetail)
+    && /\b(?:running|building|rebuilding|testing|compiling|verifying|watching|polling|in progress|executing|tasks? running)\b/i.test(cleanDetail)
   ) {
     return true
   }
 
   if (
     cleanNext
-    && /^(?:running|rebuilding|building|testing|verifying|watching|waiting\s+(?:for|on)\s+(?:background|build|test|tests|zig|bun|ci|runner|task|tasks|subagent|command))/i.test(cleanNext)
+    && !/\b(?:when\s+(?:you|ready)|next\s+prompt|if\s+you\s+want|optional(?:ly)?)\b/i.test(cleanNext)
+    && /^(?:running|rebuilding|building|watching|polling|waiting\s+(?:for|on)\s+(?:background|build|test|tests|zig|bun|ci|runner|task|tasks|subagent|command|workflow|releaser))/i.test(cleanNext)
   ) {
     return true
   }
@@ -423,26 +459,36 @@ function looksLikeRunningTask(detail: string | undefined, next: string | undefin
   return false
 }
 
-function retireStaleDoneRunsForDir(dir: string, app: string, activeRunId: string, now: number): void {
+function retireStaleDoneRunsForDir(
+  dir: string,
+  app: string,
+  model: string,
+  activeRunId: string,
+  now: number,
+): void {
   if (!dir)
     return
   const normalizedApp = app.trim().toLowerCase()
   for (const other of readRuns()) {
     if (other.id === activeRunId)
       continue
-    if (other.dir === dir && other.app.trim().toLowerCase() === normalizedApp && other.lane === 'done') {
-      if (other.commitsToday > 0)
-        recordRepoCommitsToday(other.dir || other.app, other.commitsToday, now)
-      const filePath = join(getRunsDir(), `${sanitizeSlug(other.id)}.json`)
-      try {
-        if (existsSync(filePath))
-          unlinkSync(filePath)
-      }
-      catch {
-        // Ignore already-removed file
-      }
-      removeThrottleEntry(other.id)
+    if (other.dir !== dir || other.app.trim().toLowerCase() !== normalizedApp || other.lane !== 'done')
+      continue
+    // Only retire stale done cards belonging to the same model family so separate providers coexist safely
+    if (!isSameModelFamily(other.model, model))
+      continue
+
+    if (other.commitsToday > 0)
+      recordRepoCommitsToday(other.dir || other.app, other.commitsToday, now)
+    const filePath = join(getRunsDir(), `${sanitizeSlug(other.id)}.json`)
+    try {
+      if (existsSync(filePath))
+        unlinkSync(filePath)
     }
+    catch {
+      // Ignore already-removed file
+    }
+    removeThrottleEntry(other.id)
   }
 }
 
@@ -451,11 +497,28 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   const dir = shortenHomePath(rawDir)
   const inferredApp = basename(rawDir.replace(/\/+$/, '')) || 'workspace'
   const app = payload.app?.trim() || inferredApp
-  const model = payload.model?.trim() || 'AI Agent'
+  const incomingModel = payload.model?.trim() || ''
+  const model = incomingModel || 'AI Agent'
 
   const explicitId = payload.runId?.trim() || payload.id?.trim()
-  const id = explicitId ? sanitizeSlug(explicitId) : computeRunKey(app, dir, model)
-  const existing = readRunById(id)
+  let id = explicitId ? sanitizeSlug(explicitId) : computeRunKey(app, dir, model)
+  let existing = readRunById(id)
+
+  // If no explicit --run ID was pinned and exact hash missed, reuse an existing card for the
+  // same repo + model family so "Antigravity" vs "Antigravity Neon" never splits one chat into two cards.
+  if (!existing && !explicitId) {
+    const normalizedApp = app.trim().toLowerCase()
+    const familyMatch = readRuns().find(
+      other =>
+        other.dir === dir
+        && other.app.trim().toLowerCase() === normalizedApp
+        && isSameModelFamily(other.model, model),
+    )
+    if (familyMatch) {
+      id = familyMatch.id
+      existing = familyMatch
+    }
+  }
 
   const homeLane: BaseLane = isBaseLane(payload.lane)
     ? payload.lane
@@ -529,7 +592,7 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     app: payload.app?.trim() || existing?.app || app,
     dir: payload.dir?.trim() ? dir : (existing?.dir || dir),
     ...(branch ? { branch } : {}),
-    model: payload.model?.trim() || existing?.model || model,
+    model: pickPreferredModelName(existing?.model, incomingModel),
     origin,
     originLabel,
     done,
@@ -545,8 +608,7 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   ensureDir(getRunsDir())
   atomicWriteFile(join(getRunsDir(), `${id}.json`), JSON.stringify(run, null, 2))
   recordRepoCommitsToday(run.dir || run.app, run.commitsToday, now)
-  if (run.lane !== 'done')
-    retireStaleDoneRunsForDir(run.dir, run.app, run.id, now)
+  retireStaleDoneRunsForDir(run.dir, run.app, run.model, run.id, now)
 
   const wasUrgent = Boolean(existing && (existing.lane === 'urgent' || existing.mode === 'question'))
   if (run.lane !== 'urgent' && (wasUrgent || run.mode === 'coding' || run.mode === 'cli'))

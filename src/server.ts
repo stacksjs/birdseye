@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, watch } from 'node:fs'
+import type { FSWatcher } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Server } from 'bun'
 import { renderTemplate } from '@stacksjs/stx'
@@ -16,7 +17,7 @@ import {
   removeRun,
 } from './cache'
 import { fetchGitHubCommitsToday } from './github'
-import { getPort } from './paths'
+import { ensureDir, getPort, getRunsDir } from './paths'
 import { addRule, ensureRulesSeeded, listRules, normalizeRuleCategory, removeRule } from './rules'
 import { SseHub } from './sse'
 import type {
@@ -44,6 +45,8 @@ export interface BirdseyeServerOptions {
   keepaliveMs?: number
   githubPollIntervalMs?: number
   githubSyncFn?: () => Promise<unknown>
+  watchDisk?: boolean
+  diskSyncIntervalMs?: number
 }
 
 export interface BirdseyeServerHandle {
@@ -101,10 +104,20 @@ export async function renderBoardHtml(
   })
 }
 
+function runsStateFingerprint(state: BirdseyeState): string {
+  const runsSig = state.runs
+    .map(r => `${r.id}:${r.updatedAt}:${r.lane}:${r.mode}:${r.suggestion?.updatedAt ?? 0}`)
+    .join('|')
+  const notesSig = state.overseerNotes.map(n => n.id).join(',')
+  return `${runsSig}#${notesSig}`
+}
+
 export function createBirdseyeServer(options: BirdseyeServerOptions = {}): BirdseyeServerHandle {
   const port = getPort(options.port)
   const pruneIntervalMs = options.pruneIntervalMs ?? 60_000
   const githubPollIntervalMs = options.githubPollIntervalMs ?? (pruneIntervalMs === 0 ? 0 : 60_000)
+  const watchDisk = options.watchDisk ?? pruneIntervalMs > 0
+  const diskSyncIntervalMs = options.diskSyncIntervalMs ?? (watchDisk ? 2_000 : 0)
   const runGitHubFetch = options.githubSyncFn ?? (() => fetchGitHubCommitsToday())
   const sseHub = new SseHub(options.keepaliveMs ?? 25_000)
 
@@ -113,6 +126,21 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
 
   let lastGitHubSyncAt = 0
   let githubSyncInFlight = false
+  let lastRunsSig = runsStateFingerprint(getCurrentState())
+
+  const broadcastState = (nextState: BirdseyeState): void => {
+    lastRunsSig = runsStateFingerprint(nextState)
+    sseHub.broadcast('state', nextState)
+  }
+
+  const syncFromDiskIfChanged = (): void => {
+    if (sseHub.clientCount() === 0)
+      return
+    const nextState = getCurrentState()
+    const nextSig = runsStateFingerprint(nextState)
+    if (nextSig !== lastRunsSig)
+      broadcastState(nextState)
+  }
 
   const triggerGitHubSync = async (): Promise<boolean> => {
     if (githubSyncInFlight)
@@ -122,7 +150,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
       const result = await runGitHubFetch()
       lastGitHubSyncAt = Date.now()
       if (result) {
-        sseHub.broadcast('state', getCurrentState())
+        broadcastState(getCurrentState())
         return true
       }
       return false
@@ -140,7 +168,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
     if (result.changed) {
       const nextState = getCurrentState(now)
       sseHub.broadcast('prune', nextState)
-      sseHub.broadcast('state', nextState)
+      broadcastState(nextState)
     }
     return result
   }
@@ -152,6 +180,37 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
     }, pruneIntervalMs)
     if (typeof pruneTimer === 'object' && 'unref' in pruneTimer)
       pruneTimer.unref()
+  }
+
+  let diskDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  let diskPollTimer: ReturnType<typeof setInterval> | null = null
+  let runsWatcher: FSWatcher | null = null
+  if (watchDisk) {
+    try {
+      ensureDir(getRunsDir())
+      runsWatcher = watch(getRunsDir(), () => {
+        if (diskDebounceTimer)
+          clearTimeout(diskDebounceTimer)
+        diskDebounceTimer = setTimeout(() => {
+          diskDebounceTimer = null
+          syncFromDiskIfChanged()
+        }, 150)
+        if (typeof diskDebounceTimer === 'object' && 'unref' in diskDebounceTimer)
+          diskDebounceTimer.unref()
+      })
+      if (typeof runsWatcher.unref === 'function')
+        runsWatcher.unref()
+    }
+    catch {
+      runsWatcher = null
+    }
+  }
+  if (diskSyncIntervalMs > 0) {
+    diskPollTimer = setInterval(() => {
+      syncFromDiskIfChanged()
+    }, diskSyncIntervalMs)
+    if (typeof diskPollTimer === 'object' && 'unref' in diskPollTimer)
+      diskPollTimer.unref()
   }
 
   let githubTimer: ReturnType<typeof setInterval> | null = null
@@ -236,7 +295,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
 
         const { run, event } = applyReport(body as ReportPayload)
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         if (githubPollIntervalMs > 0 && Date.now() - lastGitHubSyncAt > 20_000)
           void triggerGitHubSync()
         return jsonResponse({
@@ -261,7 +320,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
 
         const note = addOverseerNote(payload)
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({ ok: true, note, overseerNotes: nextState.overseerNotes }, 201)
       }
 
@@ -272,7 +331,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           : undefined
         const removedCount = clearOverseerNotes(level)
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({ ok: true, removedCount, overseerNotes: nextState.overseerNotes })
       }
 
@@ -286,7 +345,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           return jsonResponse({ ok: false, error: `Overseer note not found: ${noteId}` }, 404)
 
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({ ok: true, removed, overseerNotes: nextState.overseerNotes })
       }
 
@@ -308,7 +367,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           return jsonResponse({ ok: false, error: 'Target agent run not found' }, 404)
 
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({ ok: true, run: attached.run, event: attached.event })
       }
 
@@ -322,7 +381,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           return jsonResponse({ ok: false, error: `Agent run not found: ${runId}` }, 404)
 
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({ ok: true, run: cleared })
       }
 
@@ -333,7 +392,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
 
         const { removed, event } = removeRun(body as LeavePayload)
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({
           ok: true,
           removed,
@@ -352,7 +411,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           return jsonResponse({ ok: false, error: `Agent run not found: ${runId}` }, 404)
 
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         return jsonResponse({
           ok: true,
           removed,
@@ -397,7 +456,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
       if (method === 'DELETE' && pathname === '/api/cache') {
         const cache = clearDiskCache()
         const nextState = getCurrentState()
-        sseHub.broadcast('state', nextState)
+        broadcastState(nextState)
         if (githubPollIntervalMs > 0)
           void triggerGitHubSync()
         return jsonResponse({ ok: true, cache })
@@ -418,6 +477,18 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
     if (githubTimer) {
       clearInterval(githubTimer)
       githubTimer = null
+    }
+    if (diskDebounceTimer) {
+      clearTimeout(diskDebounceTimer)
+      diskDebounceTimer = null
+    }
+    if (diskPollTimer) {
+      clearInterval(diskPollTimer)
+      diskPollTimer = null
+    }
+    if (runsWatcher) {
+      runsWatcher.close()
+      runsWatcher = null
     }
     sseHub.closeAll()
     server.stop(true)

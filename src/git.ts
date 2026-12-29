@@ -15,14 +15,14 @@ export interface GitWorkspaceInfo {
   authorIssues: string[]
 }
 
-function hasGitAncestor(startDir: string): boolean {
+function findGitRoot(startDir: string): string | null {
   let current = resolve(startDir)
   while (true) {
     if (existsSync(join(current, '.git')))
-      return true
+      return current
     const parent = dirname(current)
     if (parent === current)
-      return false
+      return null
     current = parent
   }
 }
@@ -114,10 +114,12 @@ function checkCommitIdentities(commits: ParsedCommit[]): { ok: boolean, issues: 
 }
 
 export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitWorkspaceInfo {
-  const dir = shortenHomePath(cwd)
-  const fallbackApp = basename(cwd.replace(/\/+$/, '')) || 'workspace'
+  const gitRoot = findGitRoot(cwd)
+  const effectiveDir = gitRoot ?? cwd
+  const dir = shortenHomePath(effectiveDir)
+  const fallbackApp = basename(effectiveDir.replace(/\/+$/, '')) || 'workspace'
 
-  if (!hasGitAncestor(cwd)) {
+  if (!gitRoot) {
     return {
       isRepo: false,
       app: fallbackApp,
@@ -128,7 +130,7 @@ export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitW
     }
   }
 
-  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+  const branchRes = runGit(['rev-parse', '--abbrev-ref', 'HEAD'], effectiveDir)
   if (!branchRes.ok) {
     return {
       isRepo: false,
@@ -140,14 +142,14 @@ export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitW
     }
   }
 
-  const remote = runGit(['remote', 'get-url', 'origin'], cwd)
+  const remote = runGit(['remote', 'get-url', 'origin'], effectiveDir)
   const app = (remote.ok && extractRepoNameFromRemote(remote.stdout)) || fallbackApp
   const branch = branchRes.stdout && branchRes.stdout !== 'HEAD' ? branchRes.stdout : undefined
 
   const since = localMidnightIso(now)
   const todayRes = runGit(
     ['log', `--since=${since}`, '--format=%h%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e'],
-    cwd,
+    effectiveDir,
   )
   const todayCommits = todayRes.ok ? parseCommitLog(todayRes.stdout) : []
   const glennToday = todayCommits.filter(commit =>
@@ -156,12 +158,12 @@ export function inspectGitWorkspace(cwd = process.cwd(), now = new Date()): GitW
   const commitsToday = glennToday.length
 
   // Check unpushed commits against origin/main if present; otherwise verify today's commits
-  const hasOriginMain = runGit(['rev-parse', '--verify', 'origin/main'], cwd).ok
+  const hasOriginMain = runGit(['rev-parse', '--verify', 'origin/main'], effectiveDir).ok
   let commitsToVerify: ParsedCommit[] = []
   if (hasOriginMain) {
     const unpushed = runGit(
       ['log', 'origin/main..HEAD', '--format=%h%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e'],
-      cwd,
+      effectiveDir,
     )
     commitsToVerify = unpushed.ok ? parseCommitLog(unpushed.stdout) : []
   }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { clearDiskCache, clearOverseerNotes, isDisplayLane, isWorkMode, removeOverseerNote, removeRun } from './cache'
+import { applyReport, clearDiskCache, clearOverseerNotes, isDisplayLane, isWorkMode, removeOverseerNote, removeRun } from './cache'
 import { inspectGitWorkspace } from './git'
 import {
   atomicWriteFile,
@@ -35,7 +35,7 @@ import type {
 } from './types'
 
 const DEFAULT_THROTTLE_SECONDS = 15
-const REPORT_TIMEOUT_MS = 1500
+const REPORT_TIMEOUT_MS = 3000
 const API_TIMEOUT_MS = 2500
 
 export interface ParsedArgs {
@@ -285,7 +285,7 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
   const gitInfo = inspectGitWorkspace(inspectDir)
 
   const app = stringFlag(flags, 'app') || gitInfo.app
-  const dir = rawDir ? shortenHomePath(inspectDir) : gitInfo.dir
+  const dir = gitInfo.isRepo ? gitInfo.dir : (rawDir ? shortenHomePath(inspectDir) : gitInfo.dir)
   const model = stringFlag(flags, 'model') || 'AI Agent'
 
   const rawLane = stringFlag(flags, 'lane')
@@ -333,7 +333,7 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
   }
 
   const payload: ReportPayload = {
-    runId: runKey,
+    ...(explicitRun ? { runId: runKey } : {}),
     ...(laneArg ? { lane: laneArg } : {}),
     mode,
     modeDetail: stringFlag(flags, 'detail', 'mode-detail'),
@@ -362,18 +362,38 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
     )
     if (res.ok) {
       const responseData = res.data as { run?: AgentRun } | null
-      writeThrottleEntry(runKey, {
+      const storedKey = responseData?.run?.id ?? runKey
+      const entry = {
         lastSentAt: Date.now(),
         lastLane: responseData?.run?.lane ?? effectiveLane,
         lastMode: responseData?.run?.mode ?? mode,
-      })
+      }
+      writeThrottleEntry(runKey, entry)
+      if (storedKey !== runKey)
+        writeThrottleEntry(storedKey, entry)
+      return 0
     }
-    return 0
+  }
+  catch {
+    // Fall through to local disk persistence so reports are never lost during restarts or brief timeouts
+  }
+
+  try {
+    const saved = applyReport(payload)
+    const entry = {
+      lastSentAt: Date.now(),
+      lastLane: saved.run.lane,
+      lastMode: saved.run.mode,
+    }
+    writeThrottleEntry(runKey, entry)
+    if (saved.run.id !== runKey)
+      writeThrottleEntry(saved.run.id, entry)
+    process.stderr.write(`birdseye: server not running on 127.0.0.1:${port} (saved locally)\n`)
   }
   catch {
     process.stderr.write(`birdseye: server not running on 127.0.0.1:${port} (skipped)\n`)
-    return 0
   }
+  return 0
 }
 
 async function handleLeave(flags: Record<string, string | boolean>): Promise<number> {
@@ -384,7 +404,7 @@ async function handleLeave(flags: Record<string, string | boolean>): Promise<num
 
   const runId = stringFlag(flags, 'run', 'id')?.trim()
   const app = stringFlag(flags, 'app')?.trim() || gitInfo.app
-  const dir = rawDir ? shortenHomePath(inspectDir) : gitInfo.dir
+  const dir = gitInfo.isRepo ? gitInfo.dir : (rawDir ? shortenHomePath(inspectDir) : gitInfo.dir)
   const model = stringFlag(flags, 'model')?.trim()
 
   const payload: LeavePayload = {
