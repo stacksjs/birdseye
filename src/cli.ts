@@ -180,7 +180,8 @@ function formatRunLine(run: AgentRun): string {
   const authorFlag = run.authorOk ? 'author:ok' : 'AUTHOR:WRONG'
   const branchTag = run.branch ? ` (${run.branch})` : ''
   const blockPart = run.blocking ? ` | blocking: ${run.blocking}` : ''
-  return `  - [${run.app}${branchTag}] ${run.model} | ${run.mode}: ${run.modeDetail} | ${run.commitsToday} commits | ${authorFlag}\n    dir: ${run.dir} | done: ${run.done} | next: ${run.next}${blockPart}`
+  const suggestPart = run.suggestion ? `\n    AI suggestion: ${run.suggestion.summary} (by ${run.suggestion.author})` : ''
+  return `  - [${run.app}${branchTag}] (${run.id}) ${run.model} | ${run.mode}: ${run.modeDetail} | ${run.commitsToday} commits | ${authorFlag}\n    dir: ${run.dir} | done: ${run.done} | next: ${run.next}${blockPart}${suggestPart}`
 }
 
 export function formatStateSummary(state: BirdseyeState): string {
@@ -247,6 +248,7 @@ Usage:
                   [--run "<id>"] [--throttle 15] [--force]
   birdseye state [--json] [--port 4199]
   birdseye note --title "<title>" --body "<body>" [--level info|warn|urgent|done] [--author "<name>"]
+  birdseye suggest [--run "<id>" | --app "<name>"] --summary "<short summary>" --prompt "<prompt or ->" [--prompt-file "<path>"] [--author "<name>"]
   birdseye rules list | add "<text>" [--category git|commits|stack|workflow|general] | remove <id>
   birdseye clean [--port 4199]
   birdseye install-skills
@@ -433,6 +435,69 @@ async function handleNote(flags: Record<string, string | boolean>): Promise<numb
   }
 }
 
+async function handleSuggest(flags: Record<string, string | boolean>): Promise<number> {
+  const port = portFlag(flags)
+  const runId = stringFlag(flags, 'run', 'id')?.trim()
+  const app = stringFlag(flags, 'app')?.trim()
+  const summary = stringFlag(flags, 'summary')?.trim()
+  const promptFile = stringFlag(flags, 'prompt-file')?.trim()
+  let prompt = stringFlag(flags, 'prompt')
+  const author = stringFlag(flags, 'author')?.trim() || 'Overseer'
+
+  if (promptFile) {
+    if (!existsSync(promptFile)) {
+      process.stderr.write(`birdseye suggest: prompt file not found: ${promptFile}\n`)
+      return 1
+    }
+    prompt = readFileSync(promptFile, 'utf8')
+  }
+  else if (prompt === '-') {
+    prompt = readFileSync(0, 'utf8')
+  }
+
+  const cleanedPrompt = prompt?.trim()
+  if ((!runId && !app) || !summary || !cleanedPrompt) {
+    process.stderr.write(
+      'birdseye suggest requires (--run "<id>" or --app "<name>"), --summary "...", and --prompt "..." (or --prompt - / --prompt-file)\n',
+    )
+    return 1
+  }
+
+  try {
+    const res = await fetchJson(
+      `${baseUrl(port)}/api/suggest`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(runId ? { runId } : {}),
+          ...(app ? { app } : {}),
+          summary,
+          prompt: cleanedPrompt,
+          author,
+        }),
+      },
+      API_TIMEOUT_MS,
+    )
+    if (!res.ok) {
+      const errMsg = res.data && typeof res.data === 'object' && 'error' in res.data
+        ? String((res.data as { error: unknown }).error)
+        : `HTTP ${res.status}`
+      process.stderr.write(`birdseye: failed to attach suggestion (${errMsg})\n`)
+      return 1
+    }
+    const targetRun = res.data && typeof res.data === 'object' && 'run' in res.data
+      ? (res.data as { run: AgentRun }).run
+      : null
+    writeOut(`Attached AI suggestion to ${targetRun ? `${targetRun.app} (${targetRun.id})` : (runId || app)}: ${summary}`)
+    return 0
+  }
+  catch {
+    process.stderr.write(`birdseye: server not running on 127.0.0.1:${port}\n`)
+    return 1
+  }
+}
+
 async function handleRules(positionals: string[], flags: Record<string, string | boolean>): Promise<number> {
   const action = positionals[0] || 'list'
   const port = portFlag(flags)
@@ -599,6 +664,8 @@ export async function runCli(argv: string[]): Promise<number> {
       return handleState(flags)
     case 'note':
       return handleNote(flags)
+    case 'suggest':
+      return handleSuggest(flags)
     case 'rules':
       return handleRules(positionals.slice(1), flags)
     case 'clean':

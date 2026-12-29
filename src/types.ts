@@ -5,6 +5,17 @@ export type TaskOrigin = 'chris' | 'self'
 export type OverseerLevel = 'info' | 'warn' | 'urgent' | 'done'
 export type RuleCategory = 'git' | 'commits' | 'stack' | 'workflow' | 'general'
 
+export interface OverseerSuggestion {
+  /** Short 1-line summary shown as "AI suggestion: <summary>" */
+  summary: string
+  /** Complete ready-to-paste prompt for the user to drop into the agent chat */
+  prompt: string
+  /** Overseer model/author label */
+  author: string
+  /** Epoch ms when the suggestion was attached */
+  updatedAt: number
+}
+
 export interface AgentRun {
   /** Stable key: explicit runId or `<appSlug>-<shortHash(dir + '|' + model)>` */
   id: string
@@ -32,6 +43,8 @@ export interface AgentRun {
   done: string
   next: string
   blocking: string | null
+  /** Optional ready-to-paste next prompt queued by /oversee (shown on card until agent resumes) */
+  suggestion?: OverseerSuggestion | null
   /** Auto-detected or supplied git commit count today for this repo */
   commitsToday: number
   /** Verified git identity (true when commits match glennmichael123 <gtorregosa@gmail.com>) */
@@ -83,6 +96,7 @@ export interface BirdseyeTotals {
   urgent: number
   done: number
   commitsToday: number
+  suggestionsReady: number
 }
 
 export interface BirdseyeState {
@@ -120,6 +134,14 @@ export interface OverseerNotePayload {
   author?: string
   title: string
   body: string
+}
+
+export interface SuggestPayload {
+  runId?: string
+  app?: string
+  summary: string
+  prompt: string
+  author?: string
 }
 
 export interface CreateRulePayload {

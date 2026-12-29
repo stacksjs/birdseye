@@ -27,6 +27,7 @@ import type {
   PruneResult,
   ReportPayload,
   StandingRule,
+  SuggestPayload,
   TaskOrigin,
   ThrottleMap,
   WorkMode,
@@ -329,6 +330,8 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   const done = payload.done?.trim() || existing?.done || 'Session started'
   const next = payload.next?.trim() || existing?.next || (mode === 'done' ? 'Waiting for next prompt' : 'In progress')
   const branch = payload.branch?.trim() || existing?.branch
+  // Preserve queued Overseer suggestion while staying in done; auto-clear the moment the agent resumes work
+  const suggestion = mode === 'done' ? (existing?.suggestion ?? null) : null
 
   const run: AgentRun = {
     id,
@@ -345,6 +348,7 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     done,
     next,
     blocking,
+    suggestion,
     commitsToday,
     authorOk,
     startedAt: existing?.startedAt ?? now,
@@ -383,6 +387,73 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   appendEvent(event)
 
   return { run, event }
+}
+
+export function attachSuggestion(
+  payload: SuggestPayload,
+  now = Date.now(),
+): { run: AgentRun, event: IngestEvent } | null {
+  const summary = payload.summary.trim()
+  const prompt = payload.prompt.trim()
+  if (!summary)
+    throw new Error('Suggestion summary is required')
+  if (!prompt)
+    throw new Error('Suggestion prompt is required')
+
+  let target: AgentRun | null = null
+  if (payload.runId?.trim()) {
+    target = readRunById(payload.runId.trim())
+  }
+  else if (payload.app?.trim()) {
+    const wantedApp = payload.app.trim().toLowerCase()
+    const matches = readRuns().filter(r => r.app.toLowerCase() === wantedApp)
+    target = matches.find(r => r.lane === 'done') ?? matches[0] ?? null
+  }
+
+  if (!target)
+    return null
+
+  const author = payload.author?.trim() || 'Overseer'
+  const updated: AgentRun = {
+    ...target,
+    suggestion: {
+      summary,
+      prompt,
+      author,
+      updatedAt: now,
+    },
+    updatedAt: now,
+  }
+
+  ensureDir(getRunsDir())
+  atomicWriteFile(join(getRunsDir(), `${updated.id}.json`), JSON.stringify(updated, null, 2))
+
+  const event: IngestEvent = {
+    id: makeId('suggest', now),
+    ts: now,
+    lane: updated.lane,
+    mode: updated.mode,
+    app: updated.app,
+    model: author,
+    summary: `AI suggestion queued: ${summary}`,
+  }
+  appendEvent(event)
+
+  return { run: updated, event }
+}
+
+export function clearSuggestion(runId: string, now = Date.now()): AgentRun | null {
+  const existing = readRunById(runId.trim())
+  if (!existing)
+    return null
+  const updated: AgentRun = {
+    ...existing,
+    suggestion: null,
+    updatedAt: now,
+  }
+  ensureDir(getRunsDir())
+  atomicWriteFile(join(getRunsDir(), `${updated.id}.json`), JSON.stringify(updated, null, 2))
+  return updated
 }
 
 export function pruneExpiredCache(now = Date.now()): PruneResult {
@@ -508,6 +579,7 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
   let active = 0
   let urgent = 0
   let done = 0
+  let suggestionsReady = 0
   const commitsByRepo = new Map<string, number>()
 
   for (const run of runs) {
@@ -519,11 +591,23 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
     if (run.lane === 'urgent')
       urgent += 1
 
+    if (run.suggestion)
+      suggestionsReady += 1
+
     const repoKey = run.dir || run.app
     const prev = commitsByRepo.get(repoKey) ?? 0
     if (run.commitsToday > prev)
       commitsByRepo.set(repoKey, run.commitsToday)
   }
+
+  // Float cards that have an Overseer AI suggestion to the top within the same lane
+  runs.sort((a, b) => {
+    const aHas = a.suggestion ? 1 : 0
+    const bHas = b.suggestion ? 1 : 0
+    if (a.lane === b.lane && aHas !== bHas)
+      return bHas - aHas
+    return b.updatedAt - a.updatedAt
+  })
 
   let commitsToday = 0
   for (const count of commitsByRepo.values())
@@ -540,6 +624,7 @@ export function getBirdseyeState(rules: StandingRule[], now = Date.now()): Birds
       urgent,
       done,
       commitsToday,
+      suggestionsReady,
     },
     serverTime: now,
   }

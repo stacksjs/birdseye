@@ -6,7 +6,9 @@ import uiConfig from '../config/ui'
 import {
   addOverseerNote,
   applyReport,
+  attachSuggestion,
   clearDiskCache,
+  clearSuggestion,
   getBirdseyeState,
   pruneExpiredCache,
 } from './cache'
@@ -19,6 +21,7 @@ import type {
   OverseerNotePayload,
   PruneResult,
   ReportPayload,
+  SuggestPayload,
 } from './types'
 
 const PROJECT_ROOT = resolve(import.meta.dir, '..')
@@ -169,6 +172,7 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
           active: state.totals.active,
           urgent: state.totals.urgent,
           done: state.totals.done,
+          suggestionsReady: state.totals.suggestionsReady,
         })
       }
 
@@ -212,6 +216,42 @@ export function createBirdseyeServer(options: BirdseyeServerOptions = {}): Birds
         const nextState = getCurrentState()
         sseHub.broadcast('state', nextState)
         return jsonResponse({ ok: true, note }, 201)
+      }
+
+      if (method === 'POST' && pathname === '/api/suggest') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON suggest payload' }, 400)
+
+        const payload = body as unknown as SuggestPayload
+        if (typeof payload.summary !== 'string' || !payload.summary.trim())
+          return jsonResponse({ ok: false, error: 'Suggestion summary is required' }, 400)
+        if (typeof payload.prompt !== 'string' || !payload.prompt.trim())
+          return jsonResponse({ ok: false, error: 'Suggestion prompt is required' }, 400)
+        if (!payload.runId?.trim() && !payload.app?.trim())
+          return jsonResponse({ ok: false, error: 'Either runId or app is required' }, 400)
+
+        const attached = attachSuggestion(payload)
+        if (!attached)
+          return jsonResponse({ ok: false, error: 'Target agent run not found' }, 404)
+
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, run: attached.run, event: attached.event })
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/suggest/')) {
+        const runId = decodeURIComponent(pathname.slice('/api/suggest/'.length)).trim()
+        if (!runId)
+          return jsonResponse({ ok: false, error: 'Run ID is required' }, 400)
+
+        const cleared = clearSuggestion(runId)
+        if (!cleared)
+          return jsonResponse({ ok: false, error: `Agent run not found: ${runId}` }, 404)
+
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, run: cleared })
       }
 
       if (method === 'GET' && pathname === '/api/rules') {
