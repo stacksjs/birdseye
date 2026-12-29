@@ -115,6 +115,114 @@ export function sanitizeSlug(raw: string, fallback = 'run'): string {
   return cleaned || fallback
 }
 
+export type AgentSessionSource = 'explicit' | 'antigravity' | 'agent-env' | 'terminal'
+
+export interface DetectedAgentSession {
+  source: AgentSessionSource
+  sessionId: string
+  envKey?: string
+}
+
+export const AGENT_RUNTIME_ENV_KEYS = [
+  'BIRDSEYE_AGENT_ID',
+  'BIRDSEYE_SESSION_ID',
+  'CLAUDE_SESSION_ID',
+  'CLAUDE_CODE_SESSION_ID',
+  'ANTHROPIC_SESSION_ID',
+  'CODEX_THREAD_ID',
+  'CODEX_SESSION_ID',
+  'CURSOR_SESSION_ID',
+  'OPENCODE_SESSION_ID',
+  'WINDSURF_SESSION_ID',
+  'ZED_SESSION_ID',
+] as const
+
+export const TERMINAL_SESSION_ENV_KEYS = [
+  'TERM_SESSION_ID',
+  'ITERM_SESSION_ID',
+  'TMUX_PANE',
+  'KITTY_WINDOW_ID',
+  'WEZTERM_PANE',
+  'WT_SESSION',
+] as const
+
+export const ALL_SESSION_ENV_KEYS = [
+  'BIRDSEYE_RUN_ID',
+  'ANTIGRAVITY_SOURCE_METADATA',
+  ...AGENT_RUNTIME_ENV_KEYS,
+  ...TERMINAL_SESSION_ENV_KEYS,
+] as const
+
+function extractAntigravityConversationId(rawMetadata: string): string | null {
+  try {
+    const parsed = JSON.parse(rawMetadata) as {
+      tool?: { conversationId?: unknown }
+      conversationId?: unknown
+      rootConversationId?: unknown
+    }
+    const candidates = [
+      parsed?.tool?.conversationId,
+      parsed?.conversationId,
+      parsed?.rootConversationId,
+    ]
+    for (const candidate of candidates) {
+      if (typeof candidate === 'string' && candidate.trim())
+        return candidate.trim()
+    }
+  }
+  catch {
+    // Ignore malformed metadata JSON
+  }
+  return null
+}
+
+export function detectAgentSessionId(env: NodeJS.ProcessEnv = process.env): DetectedAgentSession | null {
+  const explicitEnv = env.BIRDSEYE_RUN_ID?.trim()
+  if (explicitEnv)
+    return { source: 'explicit', sessionId: explicitEnv, envKey: 'BIRDSEYE_RUN_ID' }
+
+  const antigravityMeta = env.ANTIGRAVITY_SOURCE_METADATA?.trim()
+  if (antigravityMeta) {
+    const conversationId = extractAntigravityConversationId(antigravityMeta)
+    if (conversationId)
+      return { source: 'antigravity', sessionId: conversationId, envKey: 'ANTIGRAVITY_SOURCE_METADATA' }
+  }
+
+  for (const key of AGENT_RUNTIME_ENV_KEYS) {
+    const val = env[key]?.trim()
+    if (val)
+      return { source: 'agent-env', sessionId: val, envKey: key }
+  }
+
+  for (const key of TERMINAL_SESSION_ENV_KEYS) {
+    const val = env[key]?.trim()
+    if (val)
+      return { source: 'terminal', sessionId: val, envKey: key }
+  }
+
+  return null
+}
+
+export function computeAgentRunKey(detected: DetectedAgentSession): string {
+  if (detected.source === 'explicit')
+    return sanitizeSlug(detected.sessionId)
+
+  if (detected.source === 'antigravity') {
+    const trimmed = detected.sessionId.trim()
+    if (/^[0-9a-f-]+$/i.test(trimmed)) {
+      const hexOnly = trimmed.replace(/-/g, '').toLowerCase()
+      if (hexOnly.length >= 12)
+        return `agent-${hexOnly.slice(0, 12)}`
+    }
+  }
+
+  const hash = createHash('sha256')
+    .update(`${detected.source}|${detected.sessionId}`)
+    .digest('hex')
+    .slice(0, 12)
+  return `agent-${hash}`
+}
+
 export function computeRunKey(app: string, dir: string, model: string): string {
   const appSlug = sanitizeSlug(app, 'agent').slice(0, 40)
   const hash = createHash('sha256')

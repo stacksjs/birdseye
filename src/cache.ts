@@ -459,39 +459,6 @@ function looksLikeRunningTask(detail: string | undefined, next: string | undefin
   return false
 }
 
-function retireStaleDoneRunsForDir(
-  dir: string,
-  app: string,
-  model: string,
-  activeRunId: string,
-  now: number,
-): void {
-  if (!dir)
-    return
-  const normalizedApp = app.trim().toLowerCase()
-  for (const other of readRuns()) {
-    if (other.id === activeRunId)
-      continue
-    if (other.dir !== dir || other.app.trim().toLowerCase() !== normalizedApp || other.lane !== 'done')
-      continue
-    // Only retire stale done cards belonging to the same model family so separate providers coexist safely
-    if (!isSameModelFamily(other.model, model))
-      continue
-
-    if (other.commitsToday > 0)
-      recordRepoCommitsToday(other.dir || other.app, other.commitsToday, now)
-    const filePath = join(getRunsDir(), `${sanitizeSlug(other.id)}.json`)
-    try {
-      if (existsSync(filePath))
-        unlinkSync(filePath)
-    }
-    catch {
-      // Ignore already-removed file
-    }
-    removeThrottleEntry(other.id)
-  }
-}
-
 export function applyReport(payload: ReportPayload, now = Date.now()): { run: AgentRun, event: IngestEvent } {
   const rawDir = payload.dir?.trim() || process.cwd()
   const dir = shortenHomePath(rawDir)
@@ -504,13 +471,14 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   let id = explicitId ? sanitizeSlug(explicitId) : computeRunKey(app, dir, model)
   let existing = readRunById(id)
 
-  // If no explicit --run ID was pinned and exact hash missed, reuse an existing card for the
-  // same repo + model family so "Antigravity" vs "Antigravity Neon" never splits one chat into two cards.
+  // Strictly for legacy reports with no runId: match an older legacy card in the same dir + model family,
+  // never hijacking session-scoped `agent-*` cards.
   if (!existing && !explicitId) {
     const normalizedApp = app.trim().toLowerCase()
     const familyMatch = readRuns().find(
       other =>
-        other.dir === dir
+        !other.id.startsWith('agent-')
+        && other.dir === dir
         && other.app.trim().toLowerCase() === normalizedApp
         && isSameModelFamily(other.model, model),
     )
@@ -569,9 +537,14 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     || (existing && (!payload.origin || payload.origin === existing.origin) ? existing.originLabel : '')
     || (origin === 'self' ? 'Self' : 'Chris')
 
+  const nextDir = payload.dir?.trim() ? dir : (existing?.dir || dir)
+  const dirChanged = Boolean(existing && payload.dir?.trim() && existing.dir !== nextDir)
+  if (dirChanged && existing && existing.commitsToday > 0)
+    recordRepoCommitsToday(existing.dir || existing.app, existing.commitsToday, now)
+
   const commitsToday = typeof payload.commitsToday === 'number' && Number.isFinite(payload.commitsToday)
     ? Math.max(0, Math.floor(payload.commitsToday))
-    : (existing?.commitsToday ?? 0)
+    : (dirChanged ? 0 : (existing?.commitsToday ?? 0))
 
   const authorOk = typeof payload.authorOk === 'boolean'
     ? payload.authorOk
@@ -579,9 +552,10 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
 
   const done = payload.done?.trim() || existing?.done || 'Session started'
   const next = payload.next?.trim() || existing?.next || (mode === 'done' ? 'Waiting for next prompt' : 'In progress')
-  const branch = payload.branch?.trim() || existing?.branch
+  const branch = payload.branch?.trim() || (dirChanged ? undefined : existing?.branch)
   // Preserve queued Overseer suggestion while staying in done; auto-clear the moment the agent resumes work
   const suggestion = mode === 'done' ? (existing?.suggestion ?? null) : null
+  const nextApp = payload.app?.trim() || (dirChanged ? app : (existing?.app || app))
 
   const run: AgentRun = {
     id,
@@ -589,8 +563,8 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
     homeLane,
     mode,
     modeDetail,
-    app: payload.app?.trim() || existing?.app || app,
-    dir: payload.dir?.trim() ? dir : (existing?.dir || dir),
+    app: nextApp,
+    dir: nextDir,
     ...(branch ? { branch } : {}),
     model: pickPreferredModelName(existing?.model, incomingModel),
     origin,
@@ -608,7 +582,6 @@ export function applyReport(payload: ReportPayload, now = Date.now()): { run: Ag
   ensureDir(getRunsDir())
   atomicWriteFile(join(getRunsDir(), `${id}.json`), JSON.stringify(run, null, 2))
   recordRepoCommitsToday(run.dir || run.app, run.commitsToday, now)
-  retireStaleDoneRunsForDir(run.dir, run.app, run.model, run.id, now)
 
   const wasUrgent = Boolean(existing && (existing.lane === 'urgent' || existing.mode === 'question'))
   if (run.lane !== 'urgent' && (wasUrgent || run.mode === 'coding' || run.mode === 'cli'))
@@ -737,26 +710,31 @@ export function removeRun(
   const normalizedModel = payload.model?.trim()
   const normalizedApp = payload.app?.trim()
 
+  const explicitRunId = payload.runId?.trim()
   let target: AgentRun | null = null
-  if (payload.runId?.trim()) {
-    target = readRunById(payload.runId.trim())
+  if (explicitRunId) {
+    // When a specific runId/session ID is supplied, never fall through to dir/app matching
+    // so one agent leaving can never delete a sibling agent's card in the same directory.
+    target = readRunById(explicitRunId)
   }
-  if (!target && normalizedApp && normalizedDir && normalizedModel) {
-    target = readRunById(computeRunKey(normalizedApp, normalizedDir, normalizedModel))
-  }
-  if (!target && normalizedDir) {
-    const dirMatches = runs.filter(r => r.dir === normalizedDir)
-    if (normalizedModel)
-      target = dirMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? dirMatches[0] ?? null
-    else
-      target = dirMatches[0] ?? null
-  }
-  if (!target && normalizedApp) {
-    const appMatches = runs.filter(r => r.app.toLowerCase() === normalizedApp.toLowerCase())
-    if (normalizedModel)
-      target = appMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? appMatches[0] ?? null
-    else
-      target = appMatches[0] ?? null
+  else {
+    if (normalizedApp && normalizedDir && normalizedModel) {
+      target = readRunById(computeRunKey(normalizedApp, normalizedDir, normalizedModel))
+    }
+    if (!target && normalizedDir) {
+      const dirMatches = runs.filter(r => r.dir === normalizedDir && !r.id.startsWith('agent-'))
+      if (normalizedModel)
+        target = dirMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? dirMatches[0] ?? null
+      else
+        target = dirMatches[0] ?? null
+    }
+    if (!target && normalizedApp) {
+      const appMatches = runs.filter(r => r.app.toLowerCase() === normalizedApp.toLowerCase() && !r.id.startsWith('agent-'))
+      if (normalizedModel)
+        target = appMatches.find(r => r.model.toLowerCase() === normalizedModel.toLowerCase()) ?? appMatches[0] ?? null
+      else
+        target = appMatches[0] ?? null
+    }
   }
 
   // Always preserve today's commit count in the daily ledger before deleting the run card

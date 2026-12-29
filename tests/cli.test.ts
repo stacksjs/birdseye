@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { readRuns, resetPruneMeta } from '../src/cache'
 import { formatStateSummary, parseCliArgs, runCli, shouldThrottleReport } from '../src/cli'
 import { extractRepoNameFromRemote, inspectGitWorkspace } from '../src/git'
+import { ALL_SESSION_ENV_KEYS, computeAgentRunKey, detectAgentSessionId } from '../src/paths'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
 import {
   buildLaunchAgentPlist,
@@ -22,6 +23,9 @@ let serverHandle: BirdseyeServerHandle | null = null
 const origCacheEnv = process.env.BIRDSEYE_CACHE_DIR
 const origConfigEnv = process.env.BIRDSEYE_CONFIG_DIR
 const origTtlEnv = process.env.BIRDSEYE_TTL_MINUTES
+const origSessionEnv: Partial<Record<(typeof ALL_SESSION_ENV_KEYS)[number], string | undefined>> = {}
+for (const key of ALL_SESSION_ENV_KEYS)
+  origSessionEnv[key] = process.env[key]
 
 function runGitSync(cwd: string, args: string[], env: Record<string, string> = {}): void {
   const proc = Bun.spawnSync(['git', ...args], {
@@ -41,6 +45,8 @@ beforeEach(() => {
   process.env.BIRDSEYE_CACHE_DIR = cacheDir
   process.env.BIRDSEYE_CONFIG_DIR = configDir
   delete process.env.BIRDSEYE_TTL_MINUTES
+  for (const key of ALL_SESSION_ENV_KEYS)
+    delete process.env[key]
   resetPruneMeta()
 })
 
@@ -61,6 +67,13 @@ afterEach(() => {
     delete process.env.BIRDSEYE_TTL_MINUTES
   else
     process.env.BIRDSEYE_TTL_MINUTES = origTtlEnv
+  for (const key of ALL_SESSION_ENV_KEYS) {
+    const val = origSessionEnv[key]
+    if (val === undefined)
+      delete process.env[key]
+    else
+      process.env[key] = val
+  }
   if (tempRoot && existsSync(tempRoot))
     rmSync(tempRoot, { recursive: true, force: true })
 })
@@ -631,6 +644,265 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
     expect(state.runs.length).toBe(0)
     expect(state.rules.some((r: { text: string }) => r.text.includes('verify SSE stream'))).toBe(true)
   })
+})
+
+describe('Per-agent session ID detection and directory-independent card isolation', () => {
+  it('detects session IDs and computes deterministic run keys across runtimes in priority order', () => {
+    // 1. BIRDSEYE_RUN_ID takes top env priority and returns exact slug
+    const explicit = detectAgentSessionId({
+      BIRDSEYE_RUN_ID: 'Custom_Worker 01',
+      ANTIGRAVITY_SOURCE_METADATA: JSON.stringify({ tool: { conversationId: '061689ce-1bd4-482d-af4c-862bc1664fd9' } }),
+      CLAUDE_SESSION_ID: 'claude-abc',
+    })
+    expect(explicit?.source).toBe('explicit')
+    expect(computeAgentRunKey(explicit!)).toBe('custom_worker-01')
+
+    // 2. Antigravity tool.conversationId -> agent-<first 12 hex chars>
+    const agyTool = detectAgentSessionId({
+      ANTIGRAVITY_SOURCE_METADATA: JSON.stringify({
+        tool: { conversationId: '061689ce-1bd4-482d-af4c-862bc1664fd9' },
+        conversationId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      }),
+      CLAUDE_SESSION_ID: 'claude-abc',
+      TMUX_PANE: '%4',
+    })
+    expect(agyTool?.source).toBe('antigravity')
+    expect(agyTool?.sessionId).toBe('061689ce-1bd4-482d-af4c-862bc1664fd9')
+    expect(computeAgentRunKey(agyTool!)).toBe('agent-061689ce1bd4')
+
+    // Antigravity rootConversationId fallback when tool/top-level absent
+    const agyRoot = detectAgentSessionId({
+      ANTIGRAVITY_SOURCE_METADATA: JSON.stringify({
+        rootConversationId: '84b8d7f4-9b7f-44a1-8bdc-370972a8c7e6',
+      }),
+    })
+    expect(agyRoot?.source).toBe('antigravity')
+    expect(computeAgentRunKey(agyRoot!)).toBe('agent-84b8d7f49b7f')
+
+    // 3. Claude Code and Codex runtime env vars
+    const claude = detectAgentSessionId({ CLAUDE_SESSION_ID: 'sess-claude-42', TMUX_PANE: '%1' })
+    expect(claude?.source).toBe('agent-env')
+    expect(claude?.envKey).toBe('CLAUDE_SESSION_ID')
+    expect(computeAgentRunKey(claude!)).toMatch(/^agent-[0-9a-f]{12}$/)
+
+    const codex = detectAgentSessionId({ CODEX_THREAD_ID: 'thread-codex-99', TERM_SESSION_ID: 'term-1' })
+    expect(codex?.source).toBe('agent-env')
+    expect(codex?.envKey).toBe('CODEX_THREAD_ID')
+    expect(computeAgentRunKey(codex!)).toMatch(/^agent-[0-9a-f]{12}$/)
+    expect(computeAgentRunKey(codex!)).not.toBe(computeAgentRunKey(claude!))
+
+    // 4. Interactive terminal pane fallback
+    const term = detectAgentSessionId({ TMUX_PANE: '%7' })
+    expect(term?.source).toBe('terminal')
+    expect(term?.envKey).toBe('TMUX_PANE')
+    expect(computeAgentRunKey(term!)).toMatch(/^agent-[0-9a-f]{12}$/)
+
+    // 5. Empty env returns null (legacy fallback)
+    expect(detectAgentSessionId({})).toBeNull()
+  })
+
+  it('keeps parallel Antigravity agents in the same repo isolated and lets leave remove only the caller', async () => {
+    serverHandle = createBirdseyeServer({ port: 0, pruneIntervalMs: 0, keepaliveMs: 0 })
+    const portStr = String(serverHandle.port)
+    const sharedDir = join(tempRoot, 'postline')
+    mkdirSync(sharedDir, { recursive: true })
+
+    const agentAMeta = JSON.stringify({ tool: { conversationId: '061689ce-1bd4-482d-af4c-862bc1664fd9' } })
+    const agentBMeta = JSON.stringify({ tool: { conversationId: '9911aabb-ccdd-44ee-88ff-112233445566' } })
+    const agentCMeta = JSON.stringify({ tool: { conversationId: 'ff00ee11-dd22-44cc-99bb-aa8877665544' } })
+
+    // Agent A finishes in sharedDir -> Done card agent-061689ce1bd4
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentAMeta
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      sharedDir,
+      '--lane',
+      'active',
+      '--mode',
+      'done',
+      '--app',
+      'postline',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Closed #130 LinkedIn OAuth',
+      '--next',
+      'Waiting for next prompt',
+    ])).toBe(0)
+
+    // Agent B starts coding in the exact same directory -> distinct card agent-9911aabbccdd
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentBMeta
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      sharedDir,
+      '--lane',
+      'active',
+      '--mode',
+      'coding',
+      '--detail',
+      'Stacks 0.76.26 upgrade',
+      '--app',
+      'postline',
+      '--model',
+      'Antigravity',
+      '--done',
+      'Started upgrade',
+      '--next',
+      'Bump stacks packages',
+    ])).toBe(0)
+
+    let state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.length).toBe(2)
+    const cardA = state.runs.find((r: { id: string }) => r.id === 'agent-061689ce1bd4')
+    const cardB = state.runs.find((r: { id: string }) => r.id === 'agent-9911aabbccdd')
+    expect(cardA).toBeDefined()
+    expect(cardA.lane).toBe('done')
+    expect(cardA.mode).toBe('done')
+    expect(cardB).toBeDefined()
+    expect(cardB.lane).toBe('active')
+    expect(cardB.mode).toBe('coding')
+
+    // An unrelated Agent C calling birdseye leave in sharedDir must NOT remove A or B
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentCMeta
+    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
+    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.length).toBe(2)
+
+    // Agent B leaving removes ONLY Agent B, leaving Agent A's Done card intact
+    process.env.ANTIGRAVITY_SOURCE_METADATA = agentBMeta
+    expect(await runCli(['leave', '--port', portStr, '--dir', sharedDir, '--app', 'postline'])).toBe(0)
+    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.map((r: { id: string }) => r.id)).toEqual(['agent-061689ce1bd4'])
+    expect(state.runs[0].lane).toBe('done')
+  })
+
+  it('keeps one card when a single agent pivots repos and preserves prior repo commits', async () => {
+    serverHandle = createBirdseyeServer({ port: 0, pruneIntervalMs: 0, keepaliveMs: 0 })
+    const portStr = String(serverHandle.port)
+
+    const repoA = join(tempRoot, 'zig-video')
+    const repoB = join(tempRoot, 'postline-pivot')
+    mkdirSync(repoA, { recursive: true })
+    mkdirSync(repoB, { recursive: true })
+
+    // Give repoA 1 git commit today on a feature branch
+    runGitSync(repoA, ['init', '-b', 'feat/video-ci'])
+    runGitSync(repoA, ['remote', 'add', 'origin', 'https://github.com/stacksjs/zig-video.git'])
+    writeFileSync(join(repoA, 'video.zig'), '// test\n')
+    runGitSync(repoA, ['add', 'video.zig'])
+    runGitSync(repoA, ['commit', '-m', 'fix: x86 ci'], {
+      GIT_AUTHOR_NAME: 'glennmichael123',
+      GIT_AUTHOR_EMAIL: 'gtorregosa@gmail.com',
+      GIT_COMMITTER_NAME: 'glennmichael123',
+      GIT_COMMITTER_EMAIL: 'gtorregosa@gmail.com',
+    })
+
+    // Give repoB 1 git commit today on main
+    runGitSync(repoB, ['init', '-b', 'main'])
+    runGitSync(repoB, ['remote', 'add', 'origin', 'https://github.com/stacksjs/postline.git'])
+    writeFileSync(join(repoB, 'app.ts'), 'export const ok = true\n')
+    runGitSync(repoB, ['add', 'app.ts'])
+    runGitSync(repoB, ['commit', '-m', 'feat: oauth hardening'], {
+      GIT_AUTHOR_NAME: 'glennmichael123',
+      GIT_AUTHOR_EMAIL: 'gtorregosa@gmail.com',
+      GIT_COMMITTER_NAME: 'glennmichael123',
+      GIT_COMMITTER_EMAIL: 'gtorregosa@gmail.com',
+    })
+
+    process.env.ANTIGRAVITY_SOURCE_METADATA = JSON.stringify({
+      tool: { conversationId: '1234abcd-5678-4abc-9def-001122334455' },
+    })
+
+    // First report from repoA
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      repoA,
+      '--lane',
+      'semibg',
+      '--mode',
+      'coding',
+      '--force',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Fixed x86 CI',
+      '--next',
+      'Pivot to postline',
+    ])).toBe(0)
+
+    let state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.length).toBe(1)
+    expect(state.runs[0].id).toBe('agent-1234abcd5678')
+    expect(state.runs[0].app).toBe('zig-video')
+    expect(state.runs[0].branch).toBe('feat/video-ci')
+    expect(state.runs[0].commitsToday).toBe(1)
+
+    // Same conversation pivots to repoB
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      repoB,
+      '--lane',
+      'semibg',
+      '--mode',
+      'coding',
+      '--force',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Switched to postline',
+      '--next',
+      'Verify OAuth callback',
+    ])).toBe(0)
+
+    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.length).toBe(1)
+    expect(state.runs[0].id).toBe('agent-1234abcd5678')
+    expect(state.runs[0].app).toBe('postline')
+    expect(state.runs[0].branch).toBe('main')
+    expect(state.runs[0].commitsToday).toBe(1)
+    // Total local commits preserves repoA's 1 commit + repoB's 1 commit = 2
+    expect(state.totals.commitsToday).toBe(2)
+
+    // Pivoting to a non-git directory clears stale branch
+    const nonGitDir = join(tempRoot, 'scratch-notes')
+    mkdirSync(nonGitDir, { recursive: true })
+    expect(await runCli([
+      'report',
+      '--port',
+      portStr,
+      '--dir',
+      nonGitDir,
+      '--lane',
+      'semibg',
+      '--mode',
+      'done',
+      '--model',
+      'Antigravity Neon',
+      '--done',
+      'Wrapped up notes',
+      '--next',
+      'Waiting for next prompt',
+    ])).toBe(0)
+
+    state = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(state.runs.length).toBe(1)
+    expect(state.runs[0].id).toBe('agent-1234abcd5678')
+    expect(state.runs[0].app).toBe('scratch-notes')
+    expect(state.runs[0].branch).toBeUndefined()
+    expect(state.totals.commitsToday).toBe(2)
+  }, 15_000)
 })
 
 describe('Git workspace inspector', () => {

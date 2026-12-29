@@ -17,7 +17,7 @@ export interface OverseerSuggestion {
 }
 
 export interface AgentRun {
-  /** Stable key: explicit runId or `<appSlug>-<shortHash(dir + '|' + model)>` */
+  /** Stable per-agent key: explicit runId, session-scoped `agent-<12-hex>`, or legacy `<appSlug>-<shortHash>` */
   id: string
   /** Current visual lane on the board */
   lane: DisplayLane

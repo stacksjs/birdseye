@@ -395,12 +395,12 @@ describe('Zero-button lane and mode state machine', () => {
     expect(cleared?.suggestion).toBeNull()
   })
 
-  it('refuses premature done when tasks are still running and retires stale done duplicates in the same dir', () => {
+  it('refuses premature done while tasks run and isolates distinct agent runIds in the same dir', () => {
     const t0 = 1_700_000_000_000
 
     // Premature done while detail says running tests -> kept in homeLane as cli
     const premature = applyReport({
-      runId: 'home-running',
+      runId: 'agent-061689ce1bd4',
       lane: 'bg',
       mode: 'done',
       modeDetail: 'Running bun-node-wave7.test.ts',
@@ -413,41 +413,104 @@ describe('Zero-button lane and mode state machine', () => {
     expect(premature.run.lane).toBe('bg')
     expect(premature.run.mode).toBe('cli')
 
-    // Stale done card in same directory is automatically retired once an active worker runs there
+    // Agent A finishes and lands in Done
     applyReport({
-      runId: 'home-stale-done',
+      runId: 'agent-aaaa11112222',
       lane: 'semibg',
       mode: 'done',
       modeDetail: 'Turn done - idle',
-      app: 'home',
-      dir: '~/Documents/Projects/home',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
       model: 'Antigravity Neon',
       commitsToday: 4,
-      done: 'Earlier session finished',
+      done: 'Closed #130 LinkedIn OAuth',
       next: 'Waiting for next prompt',
     }, t0 + 1_000)
-    expect(readRuns().some(r => r.id === 'home-stale-done')).toBe(true)
 
+    // Agent B (different runId) starts coding in the exact same directory: must NOT delete or overwrite Agent A's Done card
     applyReport({
-      runId: 'home-active-worker',
+      runId: 'agent-bbbb33334444',
       lane: 'bg',
       mode: 'coding',
-      modeDetail: 'Wave 7 implementation',
-      app: 'home',
-      dir: '~/Documents/Projects/home',
+      modeDetail: 'Stacks 0.76.26 upgrade',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
       model: 'Antigravity',
-      done: 'Scoped Wave 7',
-      next: 'Implement Bun.redis',
+      commitsToday: 2,
+      done: 'Started upgrade',
+      next: 'Bump stacks packages',
     }, t0 + 2_000)
 
-    const remainingIds = readRuns().map(r => r.id)
-    expect(remainingIds).not.toContain('home-stale-done')
-    expect(remainingIds).toContain('home-active-worker')
-    // Preserves the 4 commits from the retired done card
-    expect(getBirdseyeState(listRules(), t0 + 3_000).totals.commitsToday).toBe(4)
+    const postlineRuns = readRuns().filter(r => r.app === 'postline')
+    expect(postlineRuns.map(r => r.id).sort()).toEqual(['agent-aaaa11112222', 'agent-bbbb33334444'])
+    expect(postlineRuns.find(r => r.id === 'agent-aaaa11112222')?.lane).toBe('done')
+    expect(postlineRuns.find(r => r.id === 'agent-bbbb33334444')?.lane).toBe('bg')
+
+    // A legacy report without runId must NEVER hijack an existing session-scoped `agent-*` card
+    const legacyReport = applyReport({
+      lane: 'active',
+      mode: 'coding',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
+      model: 'Antigravity Neon',
+      done: 'Legacy script ping',
+      next: 'Continue work',
+    }, t0 + 3_000)
+    expect(legacyReport.run.id.startsWith('agent-')).toBe(false)
+    expect(readRuns().find(r => r.id === 'agent-aaaa11112222')?.lane).toBe('done')
+
+    // removeRun with an explicit runId that does not exist must NEVER fall through to deleting sibling cards
+    const missingLeave = removeRun({
+      runId: 'agent-cccc55556666',
+      dir: '~/Documents/Projects/postline',
+      app: 'postline',
+      model: 'Antigravity Neon',
+    }, t0 + 4_000)
+    expect(missingLeave.removed).toBeNull()
+    expect(readRuns().some(r => r.id === 'agent-aaaa11112222')).toBe(true)
+    expect(readRuns().some(r => r.id === 'agent-bbbb33334444')).toBe(true)
   })
 
-  it('keeps card identity stable across model-family variants and allows genuine done turns', () => {
+  it('pivots a single agent card across directories while preserving prior repo commits and clearing stale branch', () => {
+    const t0 = 1_700_000_650_000
+
+    const first = applyReport({
+      runId: 'agent-777788889999',
+      lane: 'semibg',
+      mode: 'coding',
+      app: 'zig-video',
+      dir: '~/Documents/Projects/zig-video',
+      branch: 'feat/x86-ci',
+      model: 'Antigravity Neon',
+      commitsToday: 5,
+      done: 'Fixed x86_64 CI',
+      next: 'Switch to postline',
+    }, t0)
+
+    // Same agent pivots to a different directory without a branch (e.g. non-git or fresh repo)
+    const pivoted = applyReport({
+      runId: 'agent-777788889999',
+      lane: 'semibg',
+      mode: 'coding',
+      app: 'postline',
+      dir: '~/Documents/Projects/postline',
+      model: 'Antigravity Neon',
+      commitsToday: 2,
+      done: 'Started postline task',
+      next: 'Audit OAuth callback',
+    }, t0 + 30_000)
+
+    expect(pivoted.run.id).toBe(first.run.id)
+    expect(pivoted.run.startedAt).toBe(t0)
+    expect(pivoted.run.app).toBe('postline')
+    expect(pivoted.run.dir).toBe('~/Documents/Projects/postline')
+    expect(pivoted.run.branch).toBeUndefined()
+    expect(readRuns().length).toBe(1)
+    // Prior zig-video commits (5) are preserved in the daily ledger alongside postline (2) = 7
+    expect(getBirdseyeState(listRules(), t0 + 40_000).totals.commitsToday).toBe(7)
+  })
+
+  it('keeps legacy card identity stable across model-family variants and allows genuine done turns', () => {
     const t0 = 1_700_000_700_000
 
     const first = applyReport({

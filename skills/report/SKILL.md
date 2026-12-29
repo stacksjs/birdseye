@@ -34,9 +34,11 @@ Parse optional modifiers from the user message:
   - Use `--origin chris` if the user mentions Chris or passes `chris` (default: `chris`).
   - Use `--origin self` if the user passes `self`.
   - Optionally pass `--origin-label` (for example `"Chris P1"`, `"Chris HQ"`, or `"Self"`).
-- **Model**:
+- **Model & Session Identity**:
   - Pass your clean human-readable model label with `--model` (for example `"Antigravity Neon"`, `"Claude Opus"`, `"Claude Sonnet"`, `"Codex"`, or `"Gemini Flash"`).
-  - Always reuse the **exact same** `--model` string on every call in the session so you update one card instead of splitting into duplicate cards.
+  - Birdseye automatically detects your unique per-agent runtime session ID (`ANTIGRAVITY_SOURCE_METADATA` `conversationId`, Claude Code / Codex / Cursor session env vars, or terminal pane ID) and assigns one directory-independent `agent-<12-hex>` card ID per session.
+  - Parallel agents working in the same repository each keep their own isolated card and never overwrite each other. If you pivot from one repository to another in the same conversation, Birdseye updates your single card in place while preserving the previous repo's commits in today's ledger.
+  - Only pass `--run "<id>"` if you explicitly want to pin a custom card ID.
 
 ## 2. Standard 3-Field Report Format (Every Call)
 
@@ -145,11 +147,11 @@ birdseye report \
 
 If the user invokes `/unreport` or asks you to remove yourself from Birdseye (for example "remove yourself from birdseye", "leave birdseye", or "stop reporting"):
 
-1. Immediately run `birdseye leave --model "<your model>"` (plus `--run "<id>"` if you used a custom run ID). This removes your card from the dashboard and `/oversee` while preserving today's commit count.
+1. Immediately run `birdseye leave --model "<your model>"` (plus `--run "<id>"` only if you pinned a custom run ID). Birdseye uses your detected runtime session ID to remove only this agent's card from the dashboard and `/oversee` without touching sibling agents in the same repo, while preserving today's commit count.
 2. Stop calling `birdseye report` for the rest of the conversation unless the user explicitly invokes `/report` again.
 
 If you resolve a specific Overseer summary or `URGENT` note that was tracking your task (check note IDs via `birdseye state --json`), you may also remove that resolved note cleanly with `birdseye note remove <note-id>`.
 
 ## 5. Fail-Open Guarantee
 
-`birdseye report` is strictly one-way and fail-open (1500ms timeout, exits `0` when the dashboard is offline). Never delay, abort, or fail the user's actual engineering task because of Birdseye.
+`birdseye report` is strictly one-way and fail-open (3000ms timeout, saves locally to `~/.cache/birdseye/` and exits `0` when the dashboard is offline). Never delay, abort, or fail the user's actual engineering task because of Birdseye.

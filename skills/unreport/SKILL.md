@@ -12,13 +12,13 @@ The user wants this agent session removed from the local **Birdseye** dashboard 
 
 ## 1. Remove This Session Card Immediately
 
-Run `birdseye leave` once from the current workspace, passing the same `--model` label (and `--run` if you used a custom run ID) that you used with `/report`:
+Run `birdseye leave` once from the current workspace, passing the same `--model` label (and `--run` only if you pinned a custom run ID) that you used with `/report`:
 
 ```bash
 birdseye leave --model "<your model label>"
 ```
 
-If you used a custom `--run` ID earlier, pass it explicitly:
+If you pinned a custom `--run` ID earlier, pass it explicitly:
 
 ```bash
 birdseye leave --run "<run-id>" --model "<your model label>"
@@ -26,6 +26,7 @@ birdseye leave --run "<run-id>" --model "<your model label>"
 
 What this does automatically:
 
+- Uses your detected per-agent runtime session ID (`agent-<12-hex>`) so only THIS agent's card is removed, leaving any sibling agents working in the same repository completely untouched.
 - Deletes this session's card from the Birdseye dashboard immediately over SSE.
 - Removes this session from `birdseye state` so `/oversee` no longer tracks or triages it.
 - Preserves this repository's `commitsToday` count in Birdseye's daily commit ledger (`~/.cache/birdseye/commits-today.json`) so total commits today never decrease.

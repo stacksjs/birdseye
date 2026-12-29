@@ -5,7 +5,9 @@ import { applyReport, clearDiskCache, clearOverseerNotes, isDisplayLane, isWorkM
 import { inspectGitWorkspace } from './git'
 import {
   atomicWriteFile,
+  computeAgentRunKey,
   computeRunKey,
+  detectAgentSessionId,
   getCacheDir,
   getPort,
   getRulesFile,
@@ -301,8 +303,12 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
     ? 'self'
     : (rawOrigin === 'chris' ? 'chris' : undefined)
 
-  const explicitRun = stringFlag(flags, 'run')
-  const runKey = explicitRun ? sanitizeSlug(explicitRun) : computeRunKey(app, dir, model)
+  const explicitRun = stringFlag(flags, 'run', 'id')?.trim()
+  const detectedSession = explicitRun ? null : detectAgentSessionId()
+  const resolvedRunId = explicitRun
+    ? sanitizeSlug(explicitRun)
+    : (detectedSession ? computeAgentRunKey(detectedSession) : undefined)
+  const runKey = resolvedRunId ?? computeRunKey(app, dir, model)
 
   const rawThrottle = stringFlag(flags, 'throttle')
   let throttleSec = DEFAULT_THROTTLE_SECONDS
@@ -333,7 +339,7 @@ async function handleReport(flags: Record<string, string | boolean>): Promise<nu
   }
 
   const payload: ReportPayload = {
-    ...(explicitRun ? { runId: runKey } : {}),
+    ...(resolvedRunId ? { runId: resolvedRunId } : {}),
     ...(laneArg ? { lane: laneArg } : {}),
     mode,
     modeDetail: stringFlag(flags, 'detail', 'mode-detail'),
@@ -402,13 +408,17 @@ async function handleLeave(flags: Record<string, string | boolean>): Promise<num
   const inspectDir = rawDir ? resolve(rawDir.replace(/^~(?=\/|$)/, process.env.HOME || '')) : process.cwd()
   const gitInfo = inspectGitWorkspace(inspectDir)
 
-  const runId = stringFlag(flags, 'run', 'id')?.trim()
+  const explicitRun = stringFlag(flags, 'run', 'id')?.trim()
+  const detectedSession = explicitRun ? null : detectAgentSessionId()
+  const resolvedRunId = explicitRun
+    ? sanitizeSlug(explicitRun)
+    : (detectedSession ? computeAgentRunKey(detectedSession) : undefined)
   const app = stringFlag(flags, 'app')?.trim() || gitInfo.app
   const dir = gitInfo.isRepo ? gitInfo.dir : (rawDir ? shortenHomePath(inspectDir) : gitInfo.dir)
   const model = stringFlag(flags, 'model')?.trim()
 
   const payload: LeavePayload = {
-    ...(runId ? { runId: sanitizeSlug(runId) } : {}),
+    ...(resolvedRunId ? { runId: resolvedRunId } : {}),
     app,
     dir,
     ...(model ? { model } : {}),
