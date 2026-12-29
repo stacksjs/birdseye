@@ -1,13 +1,14 @@
 <script server>
-defineClientPayload({ initialState })
+defineClientPayload({ initialState, forcedColorMode })
+const htmlColorModeAttr = forcedColorMode || ''
 </script>
 <!doctype html>
-<html lang="en">
+<html lang="en" data-color-mode="{{ htmlColorModeAttr }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Birdseye - Realtime AI Agent Wallboard</title>
-  @appearanceBootstrap({ storageKey: 'birdseye-appearance', colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' } })
+  @appearanceBootstrap({ storageKey: 'birdseye-appearance', respectExisting: true, colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' } })
   <link rel="stylesheet" href="/styles/birdseye.css">
 </head>
 <body>
@@ -93,7 +94,11 @@ defineClientPayload({ initialState })
     const connected = state(true)
     const clockNow = state(Date.now())
 
-    useColorMode({ storageKey: 'birdseye-appearance' })
+    useColorMode(
+      forcedColorMode
+        ? { initialMode: forcedColorMode, storageKey: null, attribute: 'data-theme', darkClass: 'dark' }
+        : { initialMode: 'auto', storageKey: 'birdseye-color-mode', attribute: 'data-theme', darkClass: 'dark' },
+    )
 
     const totalRuns = derived(() => board().runs.length)
     const urgentRuns = derived(() => board().runs.filter(r => r.lane === 'urgent'))
