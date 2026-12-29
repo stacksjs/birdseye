@@ -2,22 +2,30 @@
 name: report
 description: >-
   Opt-in live reporting to the local Birdseye dashboard. Activate ONLY when the
-  user explicitly invokes /report (e.g. /report bg, /report semibg, /report active).
-  When not invoked, do not send any reports.
+  user explicitly invokes /report (e.g. /report, /report active, /report bg,
+  /report semibg). When not invoked, do not send any reports.
 ---
 
 # Birdseye Live Reporting Skill (`/report`)
 
-You have been opted into live one-way reporting to the local **Birdseye** wallboard (`http://127.0.0.1:4199`) via the `birdseye` CLI.
+You have been opted into live one-way reporting to the local **Birdseye** Focus Whiteboard (`http://127.0.0.1:4199`) via the `birdseye` CLI.
 
 If the user did **not** invoke `/report` in this conversation, do not run `birdseye report` at all.
 
-## 1. Parse Lane, Origin, and Model from the User Message
+## 1. How the 4 Live Board Categories Work
 
-- `/report bg` -> `--lane bg` (background commit stream)
-- `/report semibg` -> `--lane semibg` (check in from time to time)
-- `/report active` -> `--lane active` (active work or manual QA)
-- Bare `/report` -> default `--lane active`
+Birdseye groups every reporting session into **4 live activity categories** driven strictly by `--mode`:
+
+1. **`Active`** (`--mode coding`) - actively writing or editing code.
+2. **`CLI Mode`** (`--mode cli`) - stopped writing code while running background tasks, builds, tests, CI checks, or long shell commands (not done yet!).
+3. **`Urgent`** (`--mode question`) - blocked or asking the user a question that needs an immediate reply.
+4. **`Done`** (`--mode done`) - ALL coding and background tasks completely finished and idle, waiting for the user's next prompt.
+
+Parse optional modifiers from the user message:
+
+- Bare `/report` or `/report active` -> `--lane active`
+- `/report semibg` -> `--lane semibg` (still displayed under `Active` while coding and `CLI Mode` while running commands)
+- `/report bg` -> `--lane bg` (still displayed under `Active` while coding and `CLI Mode` while running commands)
 - **Origin**:
   - Use `--origin chris` if the user mentions Chris or passes `chris` (default: `chris`).
   - Use `--origin self` if the user passes `self`.
@@ -25,8 +33,6 @@ If the user did **not** invoke `/report` in this conversation, do not run `birds
 - **Model**:
   - Pass your clean human-readable model label with `--model` (for example `"Antigravity Neon"`, `"Claude Opus"`, `"Claude Sonnet"`, `"Codex"`, or `"Gemini Flash"`).
   - Always reuse the **exact same** `--model` string on every call in the session so you update one card instead of splitting into duplicate cards.
-
-Remember your chosen `--lane`, `--origin`, and `--model` for the entire session so follow-up pings update the same card automatically.
 
 ## 2. Standard 3-Field Report Format (Every Call)
 
@@ -42,13 +48,13 @@ Never use em-dashes or separator en-dashes in report copy; use regular hyphens (
 
 Follow every lifecycle transition bar-for-bar:
 
-### A. Start of Turn
+### A. Start of Turn (`Active`)
 
-Immediately at the start of the turn, announce your card on Birdseye:
+Immediately at the start of the turn, announce your card under **Active**:
 
 ```bash
 birdseye report \
-  --lane <bg|semibg|active> \
+  --lane <active|semibg|bg> \
   --mode coding \
   --detail "starting task" \
   --model "<model>" \
@@ -57,13 +63,12 @@ birdseye report \
   --next "<first concrete step>"
 ```
 
-### B. During Work (Throttled 10-20s Cadence)
+### B. While Writing Code (`Active`, Throttled 10-20s Cadence)
 
-Report roughly every 15 to 20 seconds at meaningful milestones (do not call `birdseye report` after every single file read). The CLI automatically throttles duplicate same-lane, same-mode pings within 15 seconds.
+Report roughly every 15 to 20 seconds at meaningful milestones (do not call `birdseye report` after every single file read). The CLI automatically throttles duplicate same-mode pings within 15 seconds.
 
 ```bash
 birdseye report \
-  --lane <lane> \
   --mode coding \
   --detail "<file or module>" \
   --model "<model>" \
@@ -71,13 +76,12 @@ birdseye report \
   --next "<current step>"
 ```
 
-### C. Switching Between Coding and CLI / Background Scripts
+### C. Running Builds, Tests, CI, or Background Commands (`CLI Mode`)
 
-Whenever you start tests, builds, typechecks, linters, migrations, or long/async background shell commands (including when you yield a turn to wait for a running background task or subagent), immediately report `--mode cli` (this bypasses the 15s throttle automatically):
+Whenever you stop editing code to run tests, builds, typechecks, linters, migrations, CI polls, or async background tasks (including when you yield a turn to wait for a running background task or subagent), immediately switch to **`--mode cli`**. This bypasses the 15s throttle and moves your card straight into the **`CLI Mode`** tab:
 
 ```bash
 birdseye report \
-  --lane <lane> \
   --mode cli \
   --detail "<command or test suite>" \
   --model "<model>" \
@@ -85,13 +89,13 @@ birdseye report \
   --next "<verifying with command>"
 ```
 
-When you return to editing files, switch back to `--mode coding --detail "<file or area>"` (also bypasses throttle).
+The moment you return to writing or editing code, switch right back to **`--mode coding --detail "<file or area>"`** (also bypasses throttle and moves your card back to **`Active`**).
 
-**CRITICAL**: Yielding a turn while a background task (`1 task running`), build, test runner, or subagent is still running is **NOT** done. Keep your card in `--mode cli` or `--mode coding` until EVERY task finishes!
+**CRITICAL**: Yielding a turn while a background task (`1 task running`), build, test runner, or subagent is still running is **`CLI Mode`**, **NOT** `Done`! Never send `--mode done` while any background task is still running.
 
-### D. Asking the User a Question or Hitting a Blocker (Urgent / Red)
+### D. Asking the User a Question or Hitting a Blocker (`Urgent`)
 
-BEFORE stopping to ask the user a question or escalating a blocker, immediately send a `question` report. This elevates your card to **Needs Immediate Attention (Soft Rose)** at the top of the board:
+BEFORE stopping to ask the user a question or escalating a blocker, immediately send a `question` report. This pins your card under **`Urgent`** (soft rose):
 
 ```bash
 birdseye report \
@@ -105,7 +109,7 @@ birdseye report \
 
 ### E. Resuming After the User Answers (Auto-Recovery)
 
-On the very first step after receiving the user's answer, report `--mode coding` (or `--mode cli`) WITHOUT `--blocking`. Birdseye automatically returns your card from Urgent (Red) back to its original home lane with zero UI buttons:
+On the very first step after receiving the user's answer, report `--mode coding` (back to `Active`) or `--mode cli` (into `CLI Mode`) WITHOUT `--blocking`. Birdseye automatically clears the `Urgent` state.
 
 ```bash
 birdseye report \
@@ -116,7 +120,7 @@ birdseye report \
   --next "<resumed implementation step>"
 ```
 
-### F. End of Turn (Completely Done / Green)
+### F. All Coding and Background Tasks Complete (`Done`)
 
 **ONLY** when ALL background tasks, builds, test suites, subagents, and checklist steps are 100% finished and you are completely idle waiting for the user's next prompt, run `--mode done` as your final action before sending your closing reply:
 
