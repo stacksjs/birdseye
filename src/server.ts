@@ -1,0 +1,271 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Server } from 'bun'
+import { renderTemplate } from '@stacksjs/stx'
+import uiConfig from '../config/ui'
+import {
+  addOverseerNote,
+  applyReport,
+  clearDiskCache,
+  getBirdseyeState,
+  pruneExpiredCache,
+} from './cache'
+import { getPort } from './paths'
+import { addRule, ensureRulesSeeded, listRules, normalizeRuleCategory, removeRule } from './rules'
+import { SseHub } from './sse'
+import type {
+  BirdseyeState,
+  CreateRulePayload,
+  OverseerNotePayload,
+  PruneResult,
+  ReportPayload,
+} from './types'
+
+const PROJECT_ROOT = resolve(import.meta.dir, '..')
+const INDEX_VIEW_PATH = resolve(PROJECT_ROOT, 'resources', 'views', 'index.stx')
+const THEME_CSS_PATH = resolve(PROJECT_ROOT, 'resources', 'styles', 'birdseye.css')
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'private, no-store',
+}
+
+export interface BirdseyeServerOptions {
+  port?: number
+  pruneIntervalMs?: number
+  keepaliveMs?: number
+}
+
+export interface BirdseyeServerHandle {
+  server: Server<undefined>
+  port: number
+  url: string
+  sseHub: SseHub
+  triggerPrune: (now?: number) => PruneResult
+  stop: () => void
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...NO_STORE_HEADERS,
+    },
+  })
+}
+
+async function parseJsonObject(req: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed = await req.json() as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      return null
+    return parsed as Record<string, unknown>
+  }
+  catch {
+    return null
+  }
+}
+
+export function getCurrentState(now = Date.now()): BirdseyeState {
+  const rules = listRules()
+  return getBirdseyeState(rules, now)
+}
+
+export async function renderBoardHtml(state = getCurrentState()): Promise<string> {
+  if (!existsSync(INDEX_VIEW_PATH))
+    throw new Error(`Birdseye view template not found: ${INDEX_VIEW_PATH}`)
+
+  return renderTemplate(INDEX_VIEW_PATH, {
+    context: {
+      initialState: state,
+    },
+    options: uiConfig,
+    injectCSS: true,
+    processClientScripts: true,
+  })
+}
+
+export function createBirdseyeServer(options: BirdseyeServerOptions = {}): BirdseyeServerHandle {
+  const port = getPort(options.port)
+  const pruneIntervalMs = options.pruneIntervalMs ?? 60_000
+  const sseHub = new SseHub(options.keepaliveMs ?? 25_000)
+
+  ensureRulesSeeded()
+  pruneExpiredCache()
+
+  const triggerPrune = (now = Date.now()): PruneResult => {
+    const result = pruneExpiredCache(now)
+    if (result.changed) {
+      const nextState = getCurrentState(now)
+      sseHub.broadcast('prune', nextState)
+      sseHub.broadcast('state', nextState)
+    }
+    return result
+  }
+
+  let pruneTimer: ReturnType<typeof setInterval> | null = null
+  if (pruneIntervalMs > 0) {
+    pruneTimer = setInterval(() => {
+      triggerPrune()
+    }, pruneIntervalMs)
+    if (typeof pruneTimer === 'object' && 'unref' in pruneTimer)
+      pruneTimer.unref()
+  }
+
+  const server: Server<undefined> = Bun.serve({
+    hostname: '127.0.0.1',
+    port,
+    idleTimeout: 255,
+    async fetch(req): Promise<Response> {
+      const url = new URL(req.url)
+      const pathname = url.pathname
+      const method = req.method.toUpperCase()
+
+      if (method === 'GET' && pathname === '/') {
+        try {
+          const html = await renderBoardHtml(getCurrentState())
+          return new Response(html, {
+            status: 200,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              ...NO_STORE_HEADERS,
+            },
+          })
+        }
+        catch (err) {
+          const message = err instanceof Error ? err.message : 'Failed to render wallboard'
+          return jsonResponse({ ok: false, error: message }, 500)
+        }
+      }
+
+      if (method === 'GET' && pathname === '/styles/birdseye.css') {
+        if (!existsSync(THEME_CSS_PATH))
+          return new Response('Not found', { status: 404 })
+        return new Response(readFileSync(THEME_CSS_PATH, 'utf8'), {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/css; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          },
+        })
+      }
+
+      if (method === 'GET' && pathname === '/api/health') {
+        const state = getCurrentState()
+        return jsonResponse({
+          ok: true,
+          port: server.port,
+          cacheBytes: state.cache.bytes,
+          active: state.totals.active,
+          urgent: state.totals.urgent,
+          done: state.totals.done,
+        })
+      }
+
+      if (method === 'GET' && pathname === '/api/state') {
+        return jsonResponse(getCurrentState())
+      }
+
+      if (method === 'GET' && pathname === '/api/stream') {
+        return sseHub.createStreamResponse(getCurrentState(), req.signal)
+      }
+
+      if (method === 'POST' && pathname === '/api/report') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON report payload' }, 400)
+
+        const { run, event } = applyReport(body as ReportPayload)
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({
+          ok: true,
+          run,
+          event,
+          cache: nextState.cache,
+          totals: nextState.totals,
+        })
+      }
+
+      if (method === 'POST' && pathname === '/api/overseer') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON overseer payload' }, 400)
+
+        const payload = body as unknown as OverseerNotePayload
+        if (typeof payload.title !== 'string' || !payload.title.trim())
+          return jsonResponse({ ok: false, error: 'Title is required' }, 400)
+        if (typeof payload.body !== 'string' || !payload.body.trim())
+          return jsonResponse({ ok: false, error: 'Body is required' }, 400)
+
+        const note = addOverseerNote(payload)
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, note }, 201)
+      }
+
+      if (method === 'GET' && pathname === '/api/rules') {
+        return jsonResponse({ rules: listRules() })
+      }
+
+      if (method === 'POST' && pathname === '/api/rules') {
+        const body = await parseJsonObject(req)
+        if (!body)
+          return jsonResponse({ ok: false, error: 'Invalid JSON rule payload' }, 400)
+
+        const payload = body as unknown as CreateRulePayload
+        if (typeof payload.text !== 'string' || !payload.text.trim())
+          return jsonResponse({ ok: false, error: 'Rule text is required' }, 400)
+
+        const rule = addRule(payload.text, normalizeRuleCategory(payload.category))
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, rule, rules: nextState.rules }, 201)
+      }
+
+      if (method === 'DELETE' && pathname.startsWith('/api/rules/')) {
+        const id = decodeURIComponent(pathname.slice('/api/rules/'.length)).trim()
+        if (!id)
+          return jsonResponse({ ok: false, error: 'Rule ID is required' }, 400)
+
+        const removed = removeRule(id)
+        if (!removed)
+          return jsonResponse({ ok: false, error: `Rule not found: ${id}` }, 404)
+
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, id, rules: nextState.rules })
+      }
+
+      if (method === 'DELETE' && pathname === '/api/cache') {
+        const cache = clearDiskCache()
+        const nextState = getCurrentState()
+        sseHub.broadcast('state', nextState)
+        return jsonResponse({ ok: true, cache })
+      }
+
+      return jsonResponse({ ok: false, error: 'Not found' }, 404)
+    },
+  })
+
+  const boundPort = server.port ?? port
+  const boundUrl = `http://127.0.0.1:${boundPort}`
+
+  const stop = (): void => {
+    if (pruneTimer) {
+      clearInterval(pruneTimer)
+      pruneTimer = null
+    }
+    sseHub.closeAll()
+    server.stop(true)
+  }
+
+  return {
+    server,
+    port: boundPort,
+    url: boundUrl,
+    sseHub,
+    triggerPrune,
+    stop,
+  }
+}
