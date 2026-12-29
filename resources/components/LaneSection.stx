@@ -1,15 +1,46 @@
-<section class="flex flex-col gap-3" :show="{{ runsExpr }}.length > 0">
-  <div class="flex gap-3 items-center justify-between px-1">
+<section class="flex flex-col gap-4">
+  <div class="flex flex-wrap gap-3 items-center justify-between px-1">
     <div class="flex flex-wrap gap-2.5 items-center min-w-0">
-      <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ dotClass }}"></span>
-      <h2 class="text-sm font-semibold tracking-tight m-0 {{ headingClass }}">{{ title }}</h2>
-      <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums {{ countChipClass }}" :text="{{ runsExpr }}.length">0</span>
-      <span class="text-xs ink-muted">{{ subtitle }}</span>
+      <span
+        class="shrink-0 h-2.5 w-2.5 rounded-full"
+        :class="selectedLane() === 'urgent' ? 'dot-urgent' : selectedLane() === 'active' ? 'dot-active' : selectedLane() === 'semibg' ? 'dot-semibg' : selectedLane() === 'done' ? 'dot-done' : 'dot-bg'"
+      ></span>
+      <h2
+        class="m-0 font-semibold text-base tracking-tight"
+        :class="selectedLane() === 'urgent' ? 'ink-urgent' : selectedLane() === 'active' ? 'ink-active' : selectedLane() === 'semibg' ? 'ink-semibg' : selectedLane() === 'done' ? 'ink-done' : 'ink-bg'"
+        :text="selectedLaneMeta().title"
+      ></h2>
+      <span
+        class="px-2.5 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'semibg' ? 'chip-semibg' : selectedLane() === 'done' ? 'chip-done' : 'chip-bg'"
+        :text="filteredRuns().length"
+      >0</span>
+      <span class="text-xs ink-muted" :text="selectedLaneMeta().subtitle"></span>
     </div>
+
+    <span
+      class="px-3 py-1 font-medium text-xs rounded-full chip-urgent"
+      :show="urgentCount() > 0 && selectedLane() !== 'urgent'"
+      :text="urgentCount() + (urgentCount() === 1 ? ' urgent question waiting in Urgent tab' : ' urgent questions waiting in Urgent tab')"
+    ></span>
   </div>
 
-  <div class="{{ gridClass }}">
-    <div class="h-full" :for="run in {{ runsExpr }}" :key="run.id">
+  <div
+    class="flex flex-col gap-3 items-center px-6 py-12 text-center rounded-3xl panel-surface"
+    :show="filteredRuns().length === 0"
+  >
+    <div
+      class="flex items-center justify-center h-12 w-12 rounded-2xl"
+      :class="selectedLane() === 'urgent' ? 'chip-urgent' : selectedLane() === 'active' ? 'chip-active' : selectedLane() === 'semibg' ? 'chip-semibg' : selectedLane() === 'done' ? 'chip-done' : 'chip-bg'"
+    >
+      <span class="text-2xl i-hugeicons-eye"></span>
+    </div>
+    <h3 class="m-0 font-semibold text-base ink-primary" :text="selectedLaneMeta().emptyTitle"></h3>
+    <p class="m-0 max-w-xl leading-relaxed text-sm ink-secondary" :text="selectedLaneMeta().emptyBody"></p>
+  </div>
+
+  <div class="flex flex-col gap-4" :show="filteredRuns().length > 0">
+    <div :for="run in filteredRuns()" :key="run.id">
       <AgentCard />
     </div>
   </div>

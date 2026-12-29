@@ -1,24 +1,48 @@
 <article
-  class="flex flex-col gap-3 p-4 sm:p-5 h-full rounded-2xl card-elevation card-enter"
+  class="flex flex-col gap-4 p-5 sm:p-6 w-full rounded-3xl card-enter postit-card"
   :class="run.lane === 'urgent' ? 'card-urgent' : run.lane === 'active' ? 'card-active' : run.lane === 'semibg' ? 'card-semibg' : run.lane === 'done' ? 'card-done' : 'card-bg'"
 >
-  <div class="flex flex-col gap-2">
-    <div class="flex gap-2 items-baseline justify-between min-w-0">
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex flex-wrap gap-2 items-center min-w-0">
       <h3
-        class="m-0 font-semibold text-base tracking-tight truncate"
+        class="m-0 font-semibold text-xl tracking-tight"
         :class="run.lane === 'urgent' ? 'ink-urgent' : run.lane === 'active' ? 'ink-active' : run.lane === 'semibg' ? 'ink-semibg' : run.lane === 'done' ? 'ink-done' : 'ink-bg'"
         :text="run.app"
       ></h3>
 
-      <div class="flex gap-2 items-center shrink-0 tabular-nums text-xs ink-muted">
-        <span class="whitespace-nowrap" :text="formatAge(run.updatedAt, clockNow())"></span>
-        <span class="opacity-50">&middot;</span>
-        <span class="font-medium whitespace-nowrap" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
-      </div>
+      <span class="px-2.5 py-1 font-medium text-xs whitespace-nowrap rounded-full chip-surface" :text="run.model"></span>
+
+      <span
+        class="px-2.5 py-1 font-medium text-xs whitespace-nowrap rounded-full"
+        :class="run.origin === 'chris' ? 'chip-active' : 'chip-surface'"
+        :text="run.originLabel"
+      ></span>
+
+      <span
+        class="flex gap-1.5 items-center px-2.5 py-1 max-w-full min-w-0 font-mono-code text-xs rounded-full chip-surface"
+        :show="Boolean(run.branch)"
+      >
+        <span class="shrink-0 text-xs i-hugeicons-git-branch"></span>
+        <span class="truncate" :text="run.branch || ''"></span>
+      </span>
+
+      <span
+        class="flex gap-1.5 items-center px-2.5 py-1 font-medium text-xs whitespace-nowrap rounded-full"
+        :class="run.authorOk ? 'chip-done' : 'chip-urgent'"
+      >
+        <span :class="run.authorOk ? 'i-hugeicons-shield-01 text-xs' : 'i-hugeicons-alert-circle text-xs'"></span>
+        <span :text="run.authorOk ? 'glennmichael123' : 'WRONG AUTHOR'"></span>
+      </span>
+
+      <span
+        class="px-2.5 py-1 font-medium text-xs whitespace-nowrap rounded-full chip-urgent"
+        :show="run.lane === 'urgent'"
+        :text="'Returns to ' + run.homeLane"
+      ></span>
     </div>
 
     <div
-      class="flex gap-2 items-center self-start px-3 py-1.5 max-w-full font-medium text-xs rounded-xl"
+      class="flex gap-2 items-center self-start lg:self-auto px-3.5 py-1.5 max-w-full font-semibold text-xs rounded-full"
       :class="run.mode === 'question' ? 'chip-urgent' : run.mode === 'done' ? 'chip-done' : run.mode === 'cli' ? 'chip-semibg' : 'chip-active'"
     >
       <span class="mode-spinner" :show="run.mode === 'coding' || run.mode === 'cli'"></span>
@@ -28,85 +52,78 @@
       ></span>
       <span class="truncate" :text="formatModeBadge(run)"></span>
     </div>
+  </div>
 
-    <div class="flex flex-wrap gap-1.5 items-center pt-0.5">
-      <span class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-surface" :text="run.model"></span>
-
-      <span
-        class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full"
-        :class="run.origin === 'chris' ? 'chip-active' : 'chip-surface'"
-        :text="run.originLabel"
-      ></span>
-
-      <span
-        class="flex gap-1 items-center px-2.5 py-0.5 max-w-full min-w-0 font-mono-code text-xs rounded-full chip-surface"
-        :show="Boolean(run.branch)"
-      >
-        <span class="shrink-0 text-xs i-hugeicons-git-branch"></span>
-        <span class="truncate" :text="run.branch || ''"></span>
+  <div class="flex flex-wrap gap-x-5 gap-y-1.5 items-center justify-between tabular-nums text-xs ink-muted">
+    <div class="flex flex-wrap gap-x-4 gap-y-1 items-center min-w-0">
+      <span class="flex gap-1.5 items-center min-w-0 font-mono-code">
+        <span class="shrink-0 text-xs i-hugeicons-folder-01"></span>
+        <span class="truncate" :text="run.dir"></span>
       </span>
 
-      <span
-        class="flex gap-1 items-center px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full"
-        :class="run.authorOk ? 'chip-done' : 'chip-urgent'"
-      >
-        <span :class="run.authorOk ? 'i-hugeicons-shield-01 text-xs' : 'i-hugeicons-alert-circle text-xs'"></span>
-        <span :text="run.authorOk ? 'glennmichael123' : 'WRONG AUTHOR'"></span>
+      <span class="flex gap-1 items-center whitespace-nowrap">
+        <span class="text-xs i-hugeicons-git-commit"></span>
+        <span :text="run.commitsToday + (run.commitsToday === 1 ? ' commit today' : ' commits today')"></span>
       </span>
 
-      <span
-        class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-urgent"
-        :show="run.lane === 'urgent'"
-        :text="'Returns to ' + run.homeLane"
-      ></span>
+      <span class="flex gap-1 items-center whitespace-nowrap">
+        <span class="text-xs i-hugeicons-clock-01"></span>
+        <span :text="'Session ' + formatDuration(run.startedAt, clockNow())"></span>
+      </span>
+    </div>
+
+    <div class="flex gap-2 items-center whitespace-nowrap">
+      <span :text="'Updated ' + formatAge(run.updatedAt, clockNow())"></span>
+      <span class="opacity-50">&middot;</span>
+      <span class="font-semibold" :class="run.lane === 'done' ? 'ink-done' : 'ink-muted'" :text="formatTtl(run, clockNow())"></span>
     </div>
   </div>
 
-  <div class="flex gap-3 items-center justify-between min-w-0 tabular-nums text-xs ink-muted">
-    <span class="flex gap-1.5 items-center min-w-0 font-mono-code truncate">
-      <span class="shrink-0 text-xs i-hugeicons-folder-01"></span>
-      <span class="truncate" :text="run.dir"></span>
-    </span>
-
-    <span class="flex gap-1 items-center shrink-0 whitespace-nowrap">
-      <span class="text-xs i-hugeicons-git-commit"></span>
-      <span :text="run.commitsToday + (run.commitsToday === 1 ? ' commit' : ' commits')"></span>
-    </span>
-  </div>
-
-  <div class="flex flex-1 flex-col gap-2.5 p-3.5 text-sm rounded-xl report-well">
-    <div class="flex gap-2 items-start">
-      <span class="shrink-0 mt-0.5 text-base i-hugeicons-tick-02 ink-done"></span>
-      <div class="flex flex-1 flex-col gap-0.5 min-w-0">
+  <div class="grid gap-3 grid-cols-1 lg:grid-cols-3">
+    <div class="flex flex-col gap-1.5 p-4 rounded-2xl report-well">
+      <div class="flex gap-2 items-center">
+        <span class="shrink-0 text-base i-hugeicons-tick-02 ink-done"></span>
         <span class="font-semibold text-xs tracking-wider uppercase ink-done">Done</span>
-        <span class="break-words leading-snug ink-primary" :text="run.done"></span>
       </div>
+      <p class="m-0 break-words leading-relaxed text-sm ink-primary" :text="run.done"></p>
     </div>
 
-    <div class="flex gap-2 items-start">
-      <span class="shrink-0 mt-0.5 text-base i-hugeicons-arrow-right-01 ink-semibg"></span>
-      <div class="flex flex-1 flex-col gap-0.5 min-w-0">
+    <div class="flex flex-col gap-1.5 p-4 rounded-2xl report-well">
+      <div class="flex gap-2 items-center">
+        <span class="shrink-0 text-base i-hugeicons-arrow-right-01 ink-semibg"></span>
         <span class="font-semibold text-xs tracking-wider uppercase ink-semibg">Next</span>
-        <span class="break-words leading-snug ink-secondary" :text="run.next"></span>
       </div>
+      <p class="m-0 break-words leading-relaxed text-sm ink-secondary" :text="run.next"></p>
     </div>
 
-    <div class="flex gap-2 items-start">
-      <span
-        class="shrink-0 mt-0.5 text-base"
-        :class="run.blocking ? 'i-hugeicons-alert-circle ink-urgent' : 'i-hugeicons-minus-sign-circle ink-muted'"
-      ></span>
-      <div class="flex flex-1 flex-col gap-0.5 min-w-0">
+    <div
+      class="flex flex-col gap-1.5 p-4 rounded-2xl"
+      :class="run.blocking ? 'compartment-urgent' : 'report-well'"
+    >
+      <div class="flex gap-2 items-center">
+        <span
+          class="shrink-0 text-base"
+          :class="run.blocking ? 'i-hugeicons-alert-circle ink-urgent' : 'i-hugeicons-minus-sign-circle ink-muted'"
+        ></span>
         <span
           class="font-semibold text-xs tracking-wider uppercase"
           :class="run.blocking ? 'ink-urgent' : 'ink-muted'"
         >Blocking</span>
-        <span
-          class="break-words leading-snug"
-          :class="run.blocking ? 'ink-urgent font-medium' : 'ink-muted'"
-          :text="run.blocking || 'None'"
-        ></span>
       </div>
+      <p
+        class="m-0 break-words leading-relaxed text-sm"
+        :class="run.blocking ? 'ink-urgent font-medium' : 'ink-muted'"
+        :text="run.blocking || 'None'"
+      ></p>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-1.5 px-4 py-3 rounded-2xl report-well" :show="Boolean(runTrail(run, 0))">
+    <span class="font-semibold text-xs tracking-wider uppercase ink-muted">Recent updates</span>
+    <div class="flex flex-col gap-1 font-mono-code tabular-nums text-xs ink-secondary">
+      <span class="truncate" :show="Boolean(runTrail(run, 0))" :text="runTrail(run, 0)"></span>
+      <span class="truncate opacity-80" :show="Boolean(runTrail(run, 1))" :text="runTrail(run, 1)"></span>
+      <span class="truncate opacity-65" :show="Boolean(runTrail(run, 2))" :text="runTrail(run, 2)"></span>
     </div>
   </div>
 </article>

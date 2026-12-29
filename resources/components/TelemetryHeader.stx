@@ -1,73 +1,146 @@
-<header class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between px-5 py-4 rounded-2xl panel-surface">
-  <div class="flex gap-3 items-center min-w-0">
-    <div class="flex items-center justify-center shrink-0 h-10 w-10 rounded-xl chip-semibg">
-      <span class="text-xl i-hugeicons-eye"></span>
-    </div>
-    <div class="min-w-0">
-      <div class="flex flex-wrap gap-2.5 items-center">
-        <h1 class="m-0 font-semibold text-lg tracking-tight ink-primary">Birdseye</h1>
-        <span class="px-2.5 py-0.5 font-medium text-xs rounded-full chip-surface">Read-only wallboard</span>
+<header class="flex flex-col gap-4 p-4 sm:p-5 rounded-3xl panel-surface">
+  <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex gap-3 items-center min-w-0">
+      <div class="flex items-center justify-center shrink-0 h-10 w-10 rounded-2xl chip-semibg">
+        <span class="text-xl i-hugeicons-eye"></span>
       </div>
-      <p class="m-0 mt-0.5 text-xs ink-muted">Live one-way telemetry across Antigravity, Claude Code, and Codex</p>
+      <div class="min-w-0">
+        <div class="flex flex-wrap gap-2 items-center">
+          <h1 class="m-0 font-semibold text-lg tracking-tight ink-primary">Birdseye</h1>
+          <span class="px-2.5 py-0.5 font-medium text-xs whitespace-nowrap rounded-full chip-surface">Focus whiteboard</span>
+        </div>
+        <p class="m-0 mt-0.5 text-xs ink-muted">One status at a time across Antigravity, Claude Code, and Codex</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 items-center lg:justify-end min-w-0 tabular-nums text-xs">
+      <div
+        class="flex gap-2 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full"
+        :class="connected() ? 'chip-done' : 'chip-active'"
+      >
+        <span
+          class="shrink-0 h-2 w-2 rounded-full"
+          :class="connected() ? 'dot-live' : 'dot-reconnecting'"
+        ></span>
+        <span :text="connected() ? 'SSE Live' : 'Reconnecting'">SSE Live</span>
+      </div>
+
+      <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full chip-surface">
+        <span class="text-sm i-hugeicons-activity-01"></span>
+        <span>10-20s cadence</span>
+      </div>
+
+      <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full chip-surface" title="Exact disk usage under ~/.cache/birdseye">
+        <span class="text-sm i-hugeicons-hard-drive"></span>
+        <span>Cache</span>
+        <span class="font-semibold ink-primary" :text="cacheFormatted()">0 B</span>
+      </div>
+
+      <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium whitespace-nowrap rounded-full chip-surface">
+        <span class="text-sm i-hugeicons-clock-01"></span>
+        <span :text="ttlBadge()">Auto-prune >30m</span>
+      </div>
+
+      <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold whitespace-nowrap rounded-full chip-strong">
+        <span class="text-sm i-hugeicons-git-commit"></span>
+        <span :text="commitsToday()">0</span>
+        <span :text="commitsToday() === 1 ? 'Commit today' : 'Commits today'">Commits today</span>
+      </div>
     </div>
   </div>
 
-  <div class="flex flex-wrap gap-2 items-center lg:justify-end min-w-0 tabular-nums text-xs">
-    <div
-      class="flex gap-2 items-center px-3 py-1.5 font-medium rounded-full"
-      :class="connected() ? 'chip-done' : 'chip-active'"
+  <nav class="grid gap-2 grid-cols-2 sm:grid-cols-5 p-1.5 rounded-2xl filter-rail" aria-label="Filter agents by status">
+    <button
+      type="button"
+      data-filter-lane="urgent"
+      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="selectedLane() === 'urgent' ? 'filter-tab-urgent' : ''"
+      @click="selectLane('urgent')"
     >
+      <span class="flex gap-2 items-center min-w-0">
+        <span
+          class="shrink-0 h-2 w-2 rounded-full"
+          :class="urgentCount() > 0 ? 'dot-urgent-pulse' : 'dot-urgent'"
+        ></span>
+        <span class="truncate">Urgent</span>
+      </span>
       <span
-        class="shrink-0 h-2 w-2 rounded-full"
-        :class="connected() ? 'dot-live' : 'dot-reconnecting'"
-      ></span>
-      <span :text="connected() ? 'SSE Live' : 'Reconnecting'">SSE Live</span>
-    </div>
+        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="urgentCount() > 0 ? 'chip-urgent' : 'chip-surface'"
+        :text="urgentCount()"
+      >0</span>
+    </button>
 
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface">
-      <span class="text-sm i-hugeicons-activity-01"></span>
-      <span>10-20s cadence</span>
-    </div>
-
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface" title="Exact disk usage under ~/.cache/birdseye">
-      <span class="text-sm i-hugeicons-hard-drive"></span>
-      <span>Cache</span>
-      <span class="font-semibold ink-primary" :text="cacheFormatted()">0 B</span>
-    </div>
-
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-medium rounded-full chip-surface">
-      <span class="text-sm i-hugeicons-clock-01"></span>
-      <span :text="ttlBadge()">Auto-prune >30m</span>
-    </div>
-
-    <div
-      class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-urgent"
-      :show="urgentCount() > 0"
+    <button
+      type="button"
+      data-filter-lane="active"
+      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="selectedLane() === 'active' ? 'filter-tab-active' : ''"
+      @click="selectLane('active')"
     >
-      <span class="text-sm i-hugeicons-alert-circle"></span>
-      <span :text="urgentCount()">0</span>
-      <span>Urgent</span>
-    </div>
+      <span class="flex gap-2 items-center min-w-0">
+        <span class="shrink-0 h-2 w-2 rounded-full dot-active"></span>
+        <span class="truncate">Active</span>
+      </span>
+      <span
+        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="activeLaneCount() > 0 ? 'chip-active' : 'chip-surface'"
+        :text="activeLaneCount()"
+      >0</span>
+    </button>
 
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-semibg">
-      <span class="text-sm i-hugeicons-layers-01"></span>
-      <span :text="activeCount()">0</span>
-      <span>Active</span>
-    </div>
-
-    <div
-      class="flex gap-1.5 items-center px-3 py-1.5 font-semibold rounded-full chip-done"
-      :show="doneCount() > 0"
+    <button
+      type="button"
+      data-filter-lane="semibg"
+      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="selectedLane() === 'semibg' ? 'filter-tab-semibg' : ''"
+      @click="selectLane('semibg')"
     >
-      <span class="text-sm i-hugeicons-checkmark-circle-02"></span>
-      <span :text="doneCount()">0</span>
-      <span>Done</span>
-    </div>
+      <span class="flex gap-2 items-center min-w-0">
+        <span class="shrink-0 h-2 w-2 rounded-full dot-semibg"></span>
+        <span class="truncate">Semi-BG</span>
+      </span>
+      <span
+        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="semibgCount() > 0 ? 'chip-semibg' : 'chip-surface'"
+        :text="semibgCount()"
+      >0</span>
+    </button>
 
-    <div class="flex gap-1.5 items-center px-3 py-1.5 font-semibold whitespace-nowrap rounded-full chip-strong">
-      <span class="text-sm i-hugeicons-git-commit"></span>
-      <span :text="commitsToday()">0</span>
-      <span :text="commitsToday() === 1 ? 'Commit today' : 'Commits today'">Commits today</span>
-    </div>
-  </div>
+    <button
+      type="button"
+      data-filter-lane="bg"
+      class="flex gap-2 items-center justify-between px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="selectedLane() === 'bg' ? 'filter-tab-bg' : ''"
+      @click="selectLane('bg')"
+    >
+      <span class="flex gap-2 items-center min-w-0">
+        <span class="shrink-0 h-2 w-2 rounded-full dot-bg"></span>
+        <span class="truncate">Background</span>
+      </span>
+      <span
+        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="bgCount() > 0 ? 'chip-bg' : 'chip-surface'"
+        :text="bgCount()"
+      >0</span>
+    </button>
+
+    <button
+      type="button"
+      data-filter-lane="done"
+      class="flex col-span-2 gap-2 items-center justify-between sm:col-span-1 px-3.5 py-2.5 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="selectedLane() === 'done' ? 'filter-tab-done' : ''"
+      @click="selectLane('done')"
+    >
+      <span class="flex gap-2 items-center min-w-0">
+        <span class="shrink-0 h-2 w-2 rounded-full dot-done"></span>
+        <span class="truncate">Done</span>
+      </span>
+      <span
+        class="px-2 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+        :class="doneCount() > 0 ? 'chip-done' : 'chip-surface'"
+        :text="doneCount()"
+      >0</span>
+    </button>
+  </nav>
 </header>
