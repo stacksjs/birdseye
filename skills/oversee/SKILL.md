@@ -53,6 +53,7 @@ birdseye suggest \
   --summary "<short 1-line headline shown as 'AI suggestion: ...'>" \
   --prompt - <<'EOF'
 /report
+First action: immediately run `birdseye report --mode coding --force` before inspecting files so this card moves from Done to Active right away.
 <complete ready-to-paste prompt for the worker agent>
 EOF
 ```

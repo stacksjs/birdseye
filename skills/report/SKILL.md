@@ -12,6 +12,8 @@ You have been opted into live one-way reporting to the local **Birdseye** Focus 
 
 If the user did **not** invoke `/report` in this conversation, do not run `birdseye report` at all.
 
+> **MANDATORY FIRST ACTION ON EVERY USER TURN**: As your **VERY FIRST tool call** whenever the user sends a prompt (BEFORE reading files, running git commands, or writing a plan), immediately run `birdseye report --mode coding --force --detail "starting turn" ...` so your card immediately moves out of `Done` into **`Active`** (within 1 second) and clears any old Overseer suggestion!
+
 ## 1. How the 4 Live Board Categories Work
 
 Birdseye groups every reporting session into **4 live activity categories** driven strictly by `--mode`:
@@ -48,18 +50,19 @@ Never use em-dashes or separator en-dashes in report copy; use regular hyphens (
 
 Follow every lifecycle transition bar-for-bar:
 
-### A. Start of Turn (`Active`)
+### A. Start of Turn (`Active` - VERY FIRST Tool Call!)
 
-Immediately at the start of the turn, announce your card under **Active**:
+On EVERY new user message (before reading any files, inspecting git, or building a step checklist), immediately run `birdseye report --force` so your card moves out of `Done` into **Active** right away:
 
 ```bash
 birdseye report \
   --lane <active|semibg|bg> \
   --mode coding \
+  --force \
   --detail "starting task" \
   --model "<model>" \
   --origin <chris|self> \
-  --done "Scoped task" \
+  --done "Received new prompt" \
   --next "<first concrete step>"
 ```
 

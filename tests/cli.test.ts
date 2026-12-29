@@ -627,6 +627,7 @@ describe('Skills installer and LaunchAgent helper', () => {
     const reportSkill = readFileSync(join(process.cwd(), 'skills', 'report', 'SKILL.md'), 'utf8')
     expect(reportSkill).toContain('CLI Mode')
     expect(reportSkill).toContain('birdseye leave')
+    expect(reportSkill).toContain('MANDATORY FIRST ACTION')
   })
 
   it('builds, installs, checks, and removes LaunchAgent plist cleanly', () => {
