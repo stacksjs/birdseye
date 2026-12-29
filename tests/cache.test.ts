@@ -16,6 +16,7 @@ import {
   readEvents,
   readOverseerNotes,
   readRuns,
+  removeRun,
   resetPruneMeta,
 } from '../src/cache'
 import { getCacheDir, getRulesFile, getRunsDir } from '../src/paths'
@@ -78,13 +79,14 @@ describe('Atomic disk cache and exact byte measurement', () => {
     for (const file of [
       join(runsDir, 'postline-neon.json'),
       join(getCacheDir(), 'events.ndjson'),
+      join(getCacheDir(), 'commits-today.json'),
     ]) {
       expectedBytes += statSync(file).size
     }
 
     const measured = measureDiskCache()
     expect(measured.bytes).toBe(expectedBytes)
-    expect(measured.fileCount).toBe(2)
+    expect(measured.fileCount).toBe(3)
 
     const stats = getCacheStats()
     expect(stats.bytes).toBe(expectedBytes)
@@ -130,6 +132,56 @@ describe('Atomic disk cache and exact byte measurement', () => {
     expect(state.totals.active).toBe(3)
     expect(state.totals.urgent).toBe(0)
     expect(state.totals.done).toBe(0)
+  })
+
+  it('removes a run from dashboard and overseer state while preserving today commit count', () => {
+    const t0 = 1_700_000_000_000
+    applyReport({
+      runId: 'stacks-leave',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Antigravity Neon',
+      commitsToday: 6,
+    }, t0)
+    applyReport({
+      runId: 'home-stay',
+      lane: 'active',
+      mode: 'coding',
+      app: 'home',
+      dir: '~/Documents/Projects/home',
+      model: 'Codex',
+      commitsToday: 4,
+    }, t0 + 1000)
+
+    expect(getBirdseyeState(listRules(), t0 + 2000).totals.commitsToday).toBe(10)
+
+    const left = removeRun({ runId: 'stacks-leave' }, t0 + 3000)
+    expect(left.removed?.id).toBe('stacks-leave')
+    expect(readRuns().map(r => r.id)).toEqual(['home-stay'])
+
+    // Removed agent is gone from runs, yet commitsToday keeps all 6 + 4 = 10 commits
+    const afterLeave = getBirdseyeState(listRules(), t0 + 4000)
+    expect(afterLeave.runs.length).toBe(1)
+    expect(afterLeave.totals.commitsToday).toBe(10)
+
+    // Rejoining later today with 8 commits updates cleanly without double counting (8 + 4 = 12)
+    applyReport({
+      runId: 'stacks-rejoin',
+      lane: 'bg',
+      mode: 'coding',
+      app: 'stacks',
+      dir: '~/Documents/Projects/stacks',
+      model: 'Claude Opus',
+      commitsToday: 8,
+    }, t0 + 5000)
+    expect(getBirdseyeState(listRules(), t0 + 6000).totals.commitsToday).toBe(12)
+
+    // Next calendar day resets the daily commit ledger during prune
+    const tomorrow = t0 + 25 * 60 * 60 * 1000
+    pruneExpiredCache(tomorrow)
+    expect(getBirdseyeState(listRules(), tomorrow).totals.commitsToday).toBe(0)
   })
 })
 

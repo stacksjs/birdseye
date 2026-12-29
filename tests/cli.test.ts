@@ -476,6 +476,23 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
     expect(withSuggestion.runs[0].suggestion.summary).toBe('Narrow core/queue types')
     expect(formatStateSummary(withSuggestion)).toContain('AI suggestion: Narrow core/queue types')
 
+    // Removing the run via birdseye leave drops the card while preserving commits
+    expect(await runCli([
+      'leave',
+      '--port',
+      portStr,
+      '--run',
+      'done-suggest-card',
+      '--dir',
+      doneDir,
+      '--app',
+      'stacks',
+      '--model',
+      'Antigravity Neon',
+    ])).toBe(0)
+    const afterLeave = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(afterLeave.runs.length).toBe(0)
+
     expect(await runCli([
       'rules',
       'add',
@@ -552,15 +569,17 @@ describe('Skills installer and LaunchAgent helper', () => {
     mkdirSync(join(fakeProject, 'src'), { recursive: true })
     mkdirSync(join(fakeProject, 'skills', 'report'), { recursive: true })
     mkdirSync(join(fakeProject, 'skills', 'oversee'), { recursive: true })
+    mkdirSync(join(fakeProject, 'skills', 'unreport'), { recursive: true })
     writeFileSync(join(fakeProject, 'src', 'cli.ts'), '#!/usr/bin/env bun\n')
     writeFileSync(join(fakeProject, 'skills', 'report', 'SKILL.md'), '---\nname: report\n---\n')
     writeFileSync(join(fakeProject, 'skills', 'oversee', 'SKILL.md'), '---\nname: oversee\n---\n')
+    writeFileSync(join(fakeProject, 'skills', 'unreport', 'SKILL.md'), '---\nname: unreport\n---\n')
 
     const result = installSkillsAndBinary({ homeDir: fakeHome, projectRoot: fakeProject })
     expect(result.binary.action).toBe('created')
     expect(lstatSync(result.binary.linkPath).isSymbolicLink()).toBe(true)
     expect(readlinkSync(result.binary.linkPath)).toBe(join(fakeProject, 'src', 'cli.ts'))
-    expect(result.skills.length).toBe(6)
+    expect(result.skills.length).toBe(9)
 
     for (const entry of result.skills) {
       expect(lstatSync(entry.linkPath).isSymbolicLink()).toBe(true)

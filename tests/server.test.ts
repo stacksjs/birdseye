@@ -185,6 +185,40 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
     expect(clearSuggestRes.status).toBe(200)
     expect((await clearSuggestRes.json()).run.suggestion).toBeNull()
 
+    // Leave removes card from runs while keeping commitsToday = 4 intact
+    const leaveRes = await fetch(`${serverHandle.url}/api/leave`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runId: 'srv-test-run' }),
+    })
+    expect(leaveRes.status).toBe(200)
+    const leaveData = await leaveRes.json()
+    expect(leaveData.removed.id).toBe('srv-test-run')
+    expect(leaveData.totals.commitsToday).toBe(4)
+
+    const stateAfterLeave = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(stateAfterLeave.runs.length).toBe(0)
+    expect(stateAfterLeave.totals.commitsToday).toBe(4)
+
+    // Re-report so remaining assertions below have 1 active card as expected
+    await fetch(`${serverHandle.url}/api/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        runId: 'srv-test-run',
+        lane: 'active',
+        mode: 'coding',
+        modeDetail: 'src/server.ts',
+        app: 'birdseye',
+        dir: '~/Documents/Projects/birdseye',
+        model: 'Antigravity Neon',
+        done: 'Added API routes',
+        next: 'Verify SSE stream',
+        commitsToday: 4,
+        authorOk: true,
+      }),
+    })
+
     // Rules list, create, delete, and 404
     const rulesRes = await fetch(`${serverHandle.url}/api/rules`)
     expect(rulesRes.status).toBe(200)
