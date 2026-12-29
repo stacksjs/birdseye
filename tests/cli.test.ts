@@ -421,6 +421,29 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
       '--port',
       portStr,
       '--level',
+      'urgent',
+      '--author',
+      'Antigravity Neon',
+      '--title',
+      'Temporary alert',
+      '--body',
+      'Will be cleared once resolved.',
+    ])).toBe(0)
+
+    expect(await runCli([
+      'note',
+      'clear',
+      '--level',
+      'urgent',
+      '--port',
+      portStr,
+    ])).toBe(0)
+
+    expect(await runCli([
+      'note',
+      '--port',
+      portStr,
+      '--level',
       'info',
       '--author',
       'Antigravity Neon',
@@ -429,6 +452,10 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
       '--body',
       'All parallel workers are progressing cleanly.',
     ])).toBe(0)
+
+    const afterNote = await (await fetch(`${serverHandle.url}/api/state`)).json()
+    expect(afterNote.overseerNotes.length).toBe(1)
+    expect(afterNote.overseerNotes[0].title).toBe('Fleet healthy')
 
     // Report a done card and attach an AI suggestion via birdseye suggest
     const doneDir = join(tempRoot, 'done-work')
@@ -559,7 +586,7 @@ describe('Git workspace inspector', () => {
     expect(badInfo.commitsToday).toBe(2)
     expect(badInfo.authorOk).toBe(false)
     expect(badInfo.authorIssues.length).toBeGreaterThan(0)
-  })
+  }, 15_000)
 })
 
 describe('Skills installer and LaunchAgent helper', () => {

@@ -145,13 +145,37 @@ describe('Birdseye HTTP API endpoints and Cache-Control headers', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        level: 'urgent',
+        author: 'Antigravity Neon',
+        title: 'Resolved alert',
+        body: 'To be dismissed.',
+      }),
+    })
+    expect(noteRes.status).toBe(201)
+    const urgentNoteId = (await noteRes.json()).note.id
+
+    const delNoteRes = await fetch(`${serverHandle.url}/api/overseer/${encodeURIComponent(urgentNoteId)}`, {
+      method: 'DELETE',
+    })
+    expect(delNoteRes.status).toBe(200)
+    expect((await delNoteRes.json()).overseerNotes.length).toBe(0)
+
+    const delMissingNote = await fetch(`${serverHandle.url}/api/overseer/missing-note-id`, {
+      method: 'DELETE',
+    })
+    expect(delMissingNote.status).toBe(404)
+
+    const keepNoteRes = await fetch(`${serverHandle.url}/api/overseer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         level: 'info',
         author: 'Antigravity Neon',
         title: 'Fleet check',
         body: 'All workers green.',
       }),
     })
-    expect(noteRes.status).toBe(201)
+    expect(keepNoteRes.status).toBe(201)
 
     // Overseer AI suggestion attachment + clearing
     const badSuggest = await fetch(`${serverHandle.url}/api/suggest`, {

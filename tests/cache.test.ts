@@ -7,6 +7,7 @@ import {
   applyReport,
   attachSuggestion,
   clearDiskCache,
+  clearOverseerNotes,
   clearSuggestion,
   formatBytes,
   getBirdseyeState,
@@ -16,6 +17,7 @@ import {
   readEvents,
   readOverseerNotes,
   readRuns,
+  removeOverseerNote,
   removeRun,
   resetPruneMeta,
 } from '../src/cache'
@@ -474,5 +476,43 @@ describe('30-minute auto-pruner and persistent standing rules', () => {
     expect(removeRule(customRule.id)).toBe(true)
     expect(removeRule('nonexistent-id')).toBe(false)
     expect(listRules().some(r => r.id === customRule.id)).toBe(false)
+  })
+
+  it('dismisses specific overseer notes, clears by level, and supports --replace summaries', () => {
+    const t0 = 1_700_000_000_000
+    const urgentNote = addOverseerNote({
+      level: 'urgent',
+      author: 'Overseer',
+      title: 'Postline OAuth',
+      body: 'Click connect LinkedIn.',
+    }, t0)
+    const infoNote = addOverseerNote({
+      level: 'info',
+      author: 'Overseer',
+      title: 'Fleet sweep',
+      body: 'All workers running.',
+    }, t0 + 1000)
+
+    expect(readOverseerNotes().length).toBe(2)
+
+    // Dismiss resolved urgent note by ID
+    const removed = removeOverseerNote(urgentNote.id)
+    expect(removed?.id).toBe(urgentNote.id)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([infoNote.id])
+
+    // Add another urgent + clear by level
+    addOverseerNote({ level: 'urgent', author: 'Overseer', title: 'Temp urgent', body: 'Check build.' }, t0 + 2000)
+    expect(clearOverseerNotes('urgent')).toBe(1)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([infoNote.id])
+
+    // Replace clears previous stale notes in one step
+    const replacement = addOverseerNote({
+      level: 'done',
+      author: 'Overseer',
+      title: 'Fresh sweep',
+      body: 'All clear.',
+      replace: true,
+    }, t0 + 3000)
+    expect(readOverseerNotes().map(n => n.id)).toEqual([replacement.id])
   })
 })
