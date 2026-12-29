@@ -46,6 +46,22 @@
         <span :text="commitsToday()">0</span>
         <span :text="commitsToday() === 1 ? 'Commit today' : 'Commits today'">Commits today</span>
       </div>
+
+      <button
+        type="button"
+        data-toggle-sidebar="true"
+        class="flex gap-1.5 items-center px-3.5 py-1.5 font-semibold whitespace-nowrap rounded-full copy-pill"
+        :class="sidebarOpen() ? 'filter-tab-semibg' : overseerNotes().length > 0 ? 'chip-ai' : 'chip-surface'"
+        @click="toggleSidebar()"
+      >
+        <span class="text-sm i-hugeicons-sidebar-right-01"></span>
+        <span>Live Summaries</span>
+        <span
+          class="px-1.5 py-0.5 font-semibold tabular-nums text-xs rounded-full"
+          :class="overseerNotes().length > 0 ? 'chip-ai' : 'chip-strong'"
+          :text="overseerNotes().length"
+        >0</span>
+      </button>
     </div>
   </div>
 

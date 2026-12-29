@@ -21,6 +21,8 @@ const cssConfig: CssOptions = {
     'i-hugeicons-git-branch',
     'i-hugeicons-sparkles',
     'i-hugeicons-copy-01',
+    'i-hugeicons-sidebar-right-01',
+    'i-hugeicons-cancel-01',
     'i-hugeicons-shield-01',
     'i-hugeicons-radio-01',
     'i-hugeicons-check-list',

@@ -1,20 +1,77 @@
-<section class="grid gap-4 grid-cols-1 lg:grid-cols-3">
-  <div class="flex flex-col gap-3 p-4 sm:p-5 rounded-2xl panel-surface">
-    <div class="flex gap-2 items-center justify-between">
-      <div class="flex gap-2 items-center">
-        <span class="text-base i-hugeicons-sparkles ink-semibg"></span>
-        <h2 class="m-0 font-semibold text-sm ink-primary">Overseer Summary</h2>
-      </div>
-      <span class="px-2.5 py-0.5 font-medium tabular-nums text-xs rounded-full chip-surface" :text="overseerNotes().length">0</span>
+<aside
+  class="flex lg:sticky lg:top-5 flex-col gap-4 shrink-0 p-4 sm:p-5 w-full lg:max-h-[calc(100vh-2.5rem)] lg:w-96 xl:w-[420px] rounded-3xl panel-surface sidebar-shell"
+  :show="sidebarOpen()"
+  aria-label="Live summaries sidebar"
+>
+  <div class="flex gap-2 items-center justify-between">
+    <div class="flex gap-2 items-center min-w-0">
+      <span class="shrink-0 text-base i-hugeicons-sparkles ink-ai"></span>
+      <h2 class="m-0 font-semibold text-sm tracking-tight truncate ink-primary">Live Summaries</h2>
     </div>
 
-    <p class="m-0 py-2 text-xs ink-muted" :show="overseerNotes().length === 0">
+    <button
+      type="button"
+      data-toggle-sidebar="true"
+      class="flex gap-1 items-center px-2.5 py-1 font-medium text-xs whitespace-nowrap rounded-full chip-surface copy-pill"
+      @click="toggleSidebar()"
+      aria-label="Hide live summaries sidebar"
+    >
+      <span class="text-xs i-hugeicons-cancel-01"></span>
+      <span>Hide</span>
+    </button>
+  </div>
+
+  <div class="grid gap-1.5 grid-cols-3 p-1 rounded-2xl filter-rail">
+    <button
+      type="button"
+      data-sidebar-tab="overseer"
+      class="flex gap-1.5 items-center justify-center px-2.5 py-2 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="sidebarTab() === 'overseer' ? 'filter-tab-semibg' : ''"
+      @click="selectSidebarTab('overseer')"
+    >
+      <span>Overseer</span>
+      <span class="px-1.5 py-0.5 tabular-nums text-xs rounded-full chip-surface" :text="overseerNotes().length">0</span>
+    </button>
+
+    <button
+      type="button"
+      data-sidebar-tab="ingest"
+      class="flex gap-1.5 items-center justify-center px-2.5 py-2 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="sidebarTab() === 'ingest' ? 'filter-tab-done' : ''"
+      @click="selectSidebarTab('ingest')"
+    >
+      <span>Ingest</span>
+      <span class="px-1.5 py-0.5 tabular-nums text-xs rounded-full chip-surface" :text="recentEvents().length">0</span>
+    </button>
+
+    <button
+      type="button"
+      data-sidebar-tab="rules"
+      class="flex gap-1.5 items-center justify-center px-2.5 py-2 font-semibold text-xs whitespace-nowrap rounded-xl filter-tab"
+      :class="sidebarTab() === 'rules' ? 'filter-tab-active' : ''"
+      @click="selectSidebarTab('rules')"
+    >
+      <span>Rules</span>
+      <span class="px-1.5 py-0.5 tabular-nums text-xs rounded-full chip-surface" :text="standingRules().length">0</span>
+    </button>
+  </div>
+
+  <div class="flex overflow-y-auto flex-1 flex-col gap-3 min-h-0" :show="sidebarTab() === 'overseer'">
+    <div class="flex gap-2 items-center justify-between px-1">
+      <div class="flex gap-1.5 items-center">
+        <span class="text-sm i-hugeicons-sparkles ink-semibg"></span>
+        <span class="font-semibold text-xs ink-primary">Overseer Summary</span>
+      </div>
+      <span class="text-xs ink-muted">30m TTL</span>
+    </div>
+
+    <p class="m-0 p-3.5 text-xs rounded-2xl ink-muted report-well" :show="overseerNotes().length === 0">
       No active /oversee agent - managing solo
     </p>
 
     <div class="flex flex-col gap-2.5" :show="overseerNotes().length > 0">
       <div
-        class="flex flex-col gap-1.5 p-3 rounded-xl report-well"
+        class="flex flex-col gap-1.5 p-3.5 rounded-2xl report-well"
         :for="note in overseerNotes()"
         :key="note.id"
       >
@@ -35,22 +92,22 @@
     </div>
   </div>
 
-  <div class="flex flex-col gap-3 p-4 sm:p-5 rounded-2xl panel-surface">
-    <div class="flex gap-2 items-center justify-between">
-      <div class="flex gap-2 items-center">
-        <span class="text-base i-hugeicons-radio-01 ink-done"></span>
-        <h2 class="m-0 font-semibold text-sm ink-primary">Live One-Way Ingest</h2>
+  <div class="flex overflow-y-auto flex-1 flex-col gap-3 min-h-0" :show="sidebarTab() === 'ingest'">
+    <div class="flex gap-2 items-center justify-between px-1">
+      <div class="flex gap-1.5 items-center">
+        <span class="text-sm i-hugeicons-radio-01 ink-done"></span>
+        <span class="font-semibold text-xs ink-primary">Live One-Way Ingest</span>
       </div>
-      <span class="px-2.5 py-0.5 font-medium tabular-nums text-xs rounded-full chip-surface" :text="recentEvents().length">0</span>
+      <span class="text-xs ink-muted">Latest 30</span>
     </div>
 
-    <p class="m-0 py-2 text-xs ink-muted" :show="recentEvents().length === 0">
+    <p class="m-0 p-3.5 text-xs rounded-2xl ink-muted report-well" :show="recentEvents().length === 0">
       Waiting for opt-in /report pings on POST /api/report
     </p>
 
-    <div class="flex overflow-y-auto flex-col gap-2 max-h-72" :show="recentEvents().length > 0">
+    <div class="flex flex-col gap-2" :show="recentEvents().length > 0">
       <div
-        class="flex gap-2.5 items-start px-3 py-2 font-mono-code text-xs rounded-xl report-well"
+        class="flex gap-2.5 items-start px-3 py-2.5 font-mono-code text-xs rounded-xl report-well"
         :for="evt in recentEvents()"
         :key="evt.id"
       >
@@ -70,20 +127,20 @@
     </div>
   </div>
 
-  <div class="flex flex-col gap-3 p-4 sm:p-5 rounded-2xl panel-surface">
-    <div class="flex gap-2 items-center justify-between">
-      <div class="flex gap-2 items-center">
-        <span class="text-base i-hugeicons-check-list ink-active"></span>
-        <h2 class="m-0 font-semibold text-sm ink-primary">Active Standing Rules</h2>
+  <div class="flex overflow-y-auto flex-1 flex-col gap-3 min-h-0" :show="sidebarTab() === 'rules'">
+    <div class="flex gap-2 items-center justify-between px-1">
+      <div class="flex gap-1.5 items-center">
+        <span class="text-sm i-hugeicons-check-list ink-active"></span>
+        <span class="font-semibold text-xs ink-primary">Active Standing Rules</span>
       </div>
-      <span class="px-2.5 py-0.5 font-medium tabular-nums text-xs rounded-full chip-surface" :text="standingRules().length">0</span>
+      <span class="text-xs ink-muted">Persistent</span>
     </div>
 
-    <p class="m-0 py-2 text-xs ink-muted" :show="standingRules().length === 0">
+    <p class="m-0 p-3.5 text-xs rounded-2xl ink-muted report-well" :show="standingRules().length === 0">
       No standing rules configured in ~/.config/birdseye/rules.json
     </p>
 
-    <div class="flex overflow-y-auto flex-col gap-2 max-h-72" :show="standingRules().length > 0">
+    <div class="flex flex-col gap-2" :show="standingRules().length > 0">
       <div
         class="flex gap-2.5 items-start px-3 py-2.5 text-xs rounded-xl report-well"
         :for="rule in standingRules()"
@@ -98,4 +155,4 @@
       </div>
     </div>
   </div>
-</section>
+</aside>
