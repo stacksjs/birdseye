@@ -22,6 +22,73 @@ const htmlColorModeAttr = forcedColorMode || ''
     </div>
   </main>
 
+  <div
+    class="flex fixed inset-0 z-50 items-center justify-center p-4 sm:p-6 modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Overseer suggested prompt"
+    :show="Boolean(activePromptRun())"
+    @click="closePromptModal()"
+  >
+    <div
+      class="flex flex-col gap-4 p-5 sm:p-6 max-h-[85vh] max-w-3xl w-full rounded-3xl modal-card"
+      @click.stop
+    >
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+          <div class="flex items-center justify-center shrink-0 h-9 w-9 rounded-xl chip-ai">
+            <span class="text-lg i-hugeicons-sparkles"></span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap gap-2 items-center">
+              <h2 class="m-0 font-semibold text-base tracking-tight ink-primary" :text="activePromptRun() ? activePromptRun().app : ''"></h2>
+              <span class="px-2.5 py-0.5 font-semibold text-xs whitespace-nowrap rounded-full chip-ai">Overseer suggestion</span>
+            </div>
+            <p
+              class="m-0 mt-0.5 tabular-nums text-xs ink-muted"
+              :text="activePromptRun() && activePromptRun().suggestion ? activePromptRun().suggestion.author + ' - ' + formatAge(activePromptRun().suggestion.updatedAt, clockNow()) + ' - ' + activePromptRun().dir : ''"
+            ></p>
+          </div>
+        </div>
+
+        <div class="flex gap-2 items-center shrink-0">
+          <button
+            type="button"
+            data-copy-prompt="true"
+            class="flex gap-1.5 items-center px-3.5 py-2 font-semibold text-xs whitespace-nowrap rounded-full copy-pill"
+            :class="activePromptRun() && copiedId() === activePromptRun().id ? 'chip-done' : 'chip-ai'"
+            @click="copyPrompt(activePromptRun())"
+          >
+            <span
+              class="text-sm"
+              :class="activePromptRun() && copiedId() === activePromptRun().id ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01'"
+            ></span>
+            <span :text="activePromptRun() && copiedId() === activePromptRun().id ? 'Copied prompt' : 'Copy prompt'">Copy prompt</span>
+          </button>
+
+          <button
+            type="button"
+            data-close-modal="true"
+            class="flex gap-1 items-center px-3 py-2 font-medium text-xs whitespace-nowrap rounded-full chip-surface copy-pill"
+            @click="closePromptModal()"
+            aria-label="Close prompt modal"
+          >
+            <span class="text-xs i-hugeicons-cancel-01"></span>
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 rounded-2xl ai-suggestion-well">
+        <p class="m-0 font-semibold text-sm ink-ai" :text="activePromptRun() && activePromptRun().suggestion ? 'AI suggestion: ' + activePromptRun().suggestion.summary : ''"></p>
+      </div>
+
+      <div class="overflow-y-auto flex-1 p-4 sm:p-5 min-h-0 rounded-2xl report-well">
+        <pre class="m-0 break-words font-mono-code leading-relaxed text-xs whitespace-pre-wrap sm:text-sm select-all ink-primary" :text="activePromptRun() && activePromptRun().suggestion ? activePromptRun().suggestion.prompt : ''"></pre>
+      </div>
+    </div>
+  </div>
+
   <script client>
     const LANE_ORDER = ['urgent', 'active', 'semibg', 'bg', 'done']
     const LANE_META = {
@@ -72,7 +139,30 @@ const htmlColorModeAttr = forcedColorMode || ''
     const userPinnedLane = state(false)
     const sidebarOpen = state(false)
     const sidebarTab = state('overseer')
+    const promptRunId = state('')
     const copiedId = state('')
+
+    const activePromptRun = derived(() => {
+      const id = promptRunId()
+      if (!id)
+        return null
+      const found = board().runs.find(r => r.id === id)
+      return found && found.suggestion ? found : null
+    })
+
+    function openPromptModal(run) {
+      if (run && run.suggestion)
+        promptRunId.set(run.id)
+    }
+
+    function closePromptModal() {
+      promptRunId.set('')
+    }
+
+    useEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && promptRunId())
+        closePromptModal()
+    })
 
     function toggleSidebar() {
       sidebarOpen.update(open => !open)

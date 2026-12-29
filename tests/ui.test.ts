@@ -108,7 +108,9 @@ describe('STX wallboard rendering and ts-css integration', () => {
     expect(html).toContain('.i-hugeicons-alert-circle')
     expect(html).toContain('Overseer prompt ready')
     expect(html).toContain('Run final visual check')
+    expect(html).toContain('data-view-prompt="true"')
     expect(html).toContain('data-copy-prompt="true"')
+    expect(html).toContain('data-close-modal="true"')
     expect(html).toContain('data-toggle-sidebar="true"')
     expect(html).toContain('data-sidebar-tab="overseer"')
     expect(html).toContain('.i-hugeicons-copy-01')
@@ -123,10 +125,12 @@ describe('STX wallboard rendering and ts-css integration', () => {
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
     expect(markupOnly.includes('{{')).toBe(false)
     const buttons = markupOnly.match(/<button\b[^>]*>/gi) ?? []
-    expect(buttons.length).toBe(11)
+    expect(buttons.length).toBe(14)
     expect(buttons.every(tag =>
       tag.includes('data-filter-lane=')
+      || tag.includes('data-view-prompt=')
       || tag.includes('data-copy-prompt=')
+      || tag.includes('data-close-modal=')
       || tag.includes('data-toggle-sidebar=')
       || tag.includes('data-sidebar-tab='),
     )).toBe(true)
@@ -165,7 +169,9 @@ describe('Strict STX template, borderless, read-only, and typography invariants'
       const buttons = source.match(/<button\b[^>]*>/gi) ?? []
       expect(buttons.every(tag =>
         tag.includes('data-filter-lane=')
+        || tag.includes('data-view-prompt=')
         || tag.includes('data-copy-prompt=')
+        || tag.includes('data-close-modal=')
         || tag.includes('data-toggle-sidebar=')
         || tag.includes('data-sidebar-tab='),
       )).toBe(true)

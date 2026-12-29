@@ -271,6 +271,43 @@ body {
   animation: birdseye-slide-in 0.18s ease-out both;
 }
 
+.modal-backdrop {
+  background-color: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(6px);
+  animation: birdseye-fade-in 0.15s ease-out both;
+}
+
+:root.dark .modal-backdrop,
+:root[data-theme='dark'] .modal-backdrop {
+  background-color: rgba(2, 6, 14, 0.72);
+}
+
+.modal-card {
+  background-color: var(--surface-card);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.22), 0 4px 16px rgba(15, 23, 42, 0.1);
+  animation: birdseye-modal-in 0.18s ease-out both;
+}
+
+@keyframes birdseye-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes birdseye-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes birdseye-slide-in {
   from {
     opacity: 0;
@@ -416,7 +453,9 @@ body {
   .dot-urgent-pulse,
   .dot-ai-pulse,
   .card-enter,
-  .sidebar-shell {
+  .sidebar-shell,
+  .modal-backdrop,
+  .modal-card {
     animation: none;
   }
 }
