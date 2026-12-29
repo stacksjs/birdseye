@@ -1,0 +1,546 @@
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import {
+  atomicWriteFile,
+  computeRunKey,
+  ensureDir,
+  getCacheDir,
+  getEventsFile,
+  getOverseerFile,
+  getRunsDir,
+  getThrottleFile,
+  getTtlMinutes,
+  getTtlMs,
+  sanitizeSlug,
+  shortenHomePath,
+} from './paths'
+import type {
+  AgentRun,
+  BaseLane,
+  BirdseyeState,
+  CacheStats,
+  DisplayLane,
+  IngestEvent,
+  OverseerLevel,
+  OverseerNote,
+  OverseerNotePayload,
+  PruneResult,
+  ReportPayload,
+  StandingRule,
+  TaskOrigin,
+  ThrottleMap,
+  WorkMode,
+} from './types'
+
+const MAX_EVENTS = 100
+const MAX_OVERSEER_NOTES = 20
+
+const BASE_LANES = new Set<BaseLane>(['bg', 'semibg', 'active'])
+const DISPLAY_LANES = new Set<DisplayLane>(['bg', 'semibg', 'active', 'urgent', 'done'])
+const WORK_MODES = new Set<WorkMode>(['coding', 'cli', 'question', 'done'])
+const OVERSEER_LEVELS = new Set<OverseerLevel>(['info', 'warn', 'urgent', 'done'])
+
+let lastPrunedAt: number | null = null
+let prunedTotal = 0
+
+export function resetPruneMeta(): void {
+  lastPrunedAt = null
+  prunedTotal = 0
+}
+
+export function isBaseLane(value: unknown): value is BaseLane {
+  return typeof value === 'string' && BASE_LANES.has(value as BaseLane)
+}
+
+export function isDisplayLane(value: unknown): value is DisplayLane {
+  return typeof value === 'string' && DISPLAY_LANES.has(value as DisplayLane)
+}
+
+export function isWorkMode(value: unknown): value is WorkMode {
+  return typeof value === 'string' && WORK_MODES.has(value as WorkMode)
+}
+
+export function formatBytes(bytes: number): string {
+  const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0
+  if (safe < 1024)
+    return `${safe} B`
+  if (safe < 1024 * 1024)
+    return `${(safe / 1024).toFixed(1)} KB`
+  return `${(safe / (1024 * 1024)).toFixed(2)} MB`
+}
+
+export function measureDiskCache(rootDir = getCacheDir()): { bytes: number, fileCount: number } {
+  if (!existsSync(rootDir))
+    return { bytes: 0, fileCount: 0 }
+
+  let bytes = 0
+  let fileCount = 0
+
+  const walk = (dir: string): void => {
+    let entries: string[]
+    try {
+      entries = readdirSync(dir)
+    }
+    catch {
+      return
+    }
+    for (const entry of entries) {
+      if (entry.endsWith('.tmp'))
+        continue
+      const full = join(dir, entry)
+      let stat
+      try {
+        stat = lstatSync(full)
+      }
+      catch {
+        continue
+      }
+      if (stat.isDirectory()) {
+        walk(full)
+      }
+      else if (stat.isFile()) {
+        bytes += stat.size
+        fileCount += 1
+      }
+    }
+  }
+
+  walk(rootDir)
+  return { bytes, fileCount }
+}
+
+export function getCacheStats(): CacheStats {
+  const { bytes, fileCount } = measureDiskCache()
+  return {
+    bytes,
+    formatted: formatBytes(bytes),
+    fileCount,
+    ttlMinutes: getTtlMinutes(),
+    lastPrunedAt,
+    prunedTotal,
+  }
+}
+
+function normalizeBlocking(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string')
+    return null
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.toLowerCase() === 'none' || trimmed.toLowerCase() === 'null')
+    return null
+  return trimmed
+}
+
+function readRunById(id: string): AgentRun | null {
+  const filePath = join(getRunsDir(), `${sanitizeSlug(id)}.json`)
+  if (!existsSync(filePath))
+    return null
+  try {
+    const raw = readFileSync(filePath, 'utf8')
+    const parsed = JSON.parse(raw) as AgentRun
+    if (!parsed || typeof parsed.id !== 'string' || typeof parsed.updatedAt !== 'number')
+      return null
+    return parsed
+  }
+  catch {
+    return null
+  }
+}
+
+function makeId(prefix: string, now: number): string {
+  return `${prefix}-${now}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function readRuns(): AgentRun[] {
+  const runsDir = getRunsDir()
+  if (!existsSync(runsDir))
+    return []
+
+  let files: string[]
+  try {
+    files = readdirSync(runsDir)
+  }
+  catch {
+    return []
+  }
+
+  const runs: AgentRun[] = []
+  for (const file of files) {
+    if (!file.endsWith('.json'))
+      continue
+    const full = join(runsDir, file)
+    try {
+      const parsed = JSON.parse(readFileSync(full, 'utf8')) as AgentRun
+      if (parsed && typeof parsed.id === 'string' && typeof parsed.updatedAt === 'number')
+        runs.push(parsed)
+    }
+    catch {
+      // Ignore corrupt or partially removed run files
+    }
+  }
+
+  runs.sort((a, b) => b.updatedAt - a.updatedAt)
+  return runs
+}
+
+export function readEvents(): IngestEvent[] {
+  const eventsFile = getEventsFile()
+  if (!existsSync(eventsFile))
+    return []
+  try {
+    const content = readFileSync(eventsFile, 'utf8')
+    const events: IngestEvent[] = []
+    for (const line of content.split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed)
+        continue
+      try {
+        const parsed = JSON.parse(trimmed) as IngestEvent
+        if (parsed && typeof parsed.ts === 'number' && typeof parsed.summary === 'string')
+          events.push(parsed)
+      }
+      catch {
+        // Skip malformed NDJSON lines
+      }
+    }
+    events.sort((a, b) => b.ts - a.ts)
+    return events.slice(0, MAX_EVENTS)
+  }
+  catch {
+    return []
+  }
+}
+
+function writeEvents(events: IngestEvent[]): void {
+  const trimmed = events
+    .slice()
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, MAX_EVENTS)
+  const payload = trimmed.map(item => JSON.stringify(item)).join('\n')
+  atomicWriteFile(getEventsFile(), payload ? `${payload}\n` : '')
+}
+
+export function appendEvent(event: IngestEvent): void {
+  const existing = readEvents()
+  existing.unshift(event)
+  writeEvents(existing)
+}
+
+export function readOverseerNotes(): OverseerNote[] {
+  const filePath = getOverseerFile()
+  if (!existsSync(filePath))
+    return []
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as unknown
+    if (!Array.isArray(parsed))
+      return []
+    return (parsed as OverseerNote[])
+      .filter(n => n && typeof n.ts === 'number' && typeof n.title === 'string')
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, MAX_OVERSEER_NOTES)
+  }
+  catch {
+    return []
+  }
+}
+
+export function addOverseerNote(input: OverseerNotePayload, now = Date.now()): OverseerNote {
+  const title = input.title.trim()
+  const body = input.body.trim()
+  if (!title)
+    throw new Error('Overseer note title is required')
+  if (!body)
+    throw new Error('Overseer note body is required')
+
+  const level: OverseerLevel = input.level && OVERSEER_LEVELS.has(input.level) ? input.level : 'info'
+  const author = input.author?.trim() || 'Overseer'
+  const note: OverseerNote = {
+    id: makeId('note', now),
+    ts: now,
+    level,
+    author,
+    title,
+    body,
+  }
+
+  const notes = readOverseerNotes()
+  notes.unshift(note)
+  atomicWriteFile(getOverseerFile(), JSON.stringify(notes.slice(0, MAX_OVERSEER_NOTES), null, 2))
+  return note
+}
+
+export function applyReport(payload: ReportPayload, now = Date.now()): { run: AgentRun, event: IngestEvent } {
+  const rawDir = payload.dir?.trim() || process.cwd()
+  const dir = shortenHomePath(rawDir)
+  const inferredApp = basename(rawDir.replace(/\/+$/, '')) || 'workspace'
+  const app = payload.app?.trim() || inferredApp
+  const model = payload.model?.trim() || 'AI Agent'
+
+  const explicitId = payload.runId?.trim() || payload.id?.trim()
+  const id = explicitId ? sanitizeSlug(explicitId) : computeRunKey(app, dir, model)
+  const existing = readRunById(id)
+
+  const homeLane: BaseLane = isBaseLane(payload.lane)
+    ? payload.lane
+    : (existing?.homeLane ?? 'bg')
+
+  const incomingBlocking = normalizeBlocking(payload.blocking)
+  const rawDetail = (payload.modeDetail ?? payload.detail)?.trim()
+
+  let mode: WorkMode
+  let lane: DisplayLane
+  let blocking: string | null
+  let modeDetail: string
+
+  if (payload.mode === 'question' || payload.lane === 'urgent') {
+    mode = 'question'
+    lane = 'urgent'
+    blocking = incomingBlocking || existing?.blocking || 'Waiting on your reply'
+    modeDetail = rawDetail || 'Waiting on your reply'
+  }
+  else if (payload.mode === 'done' || payload.lane === 'done') {
+    mode = 'done'
+    lane = 'done'
+    blocking = incomingBlocking
+    modeDetail = rawDetail || 'Turn done - idle'
+  }
+  else {
+    mode = payload.mode === 'cli' ? 'cli' : 'coding'
+    lane = homeLane
+    blocking = incomingBlocking
+    modeDetail = rawDetail || (mode === 'cli' ? 'Running CLI task' : 'Working in editor')
+  }
+
+  const origin: TaskOrigin = payload.origin === 'self'
+    ? 'self'
+    : (payload.origin === 'chris' ? 'chris' : (existing?.origin ?? 'chris'))
+
+  const originLabel = payload.originLabel?.trim()
+    || (existing && (!payload.origin || payload.origin === existing.origin) ? existing.originLabel : '')
+    || (origin === 'self' ? 'Self' : 'Chris')
+
+  const commitsToday = typeof payload.commitsToday === 'number' && Number.isFinite(payload.commitsToday)
+    ? Math.max(0, Math.floor(payload.commitsToday))
+    : (existing?.commitsToday ?? 0)
+
+  const authorOk = typeof payload.authorOk === 'boolean'
+    ? payload.authorOk
+    : (existing?.authorOk ?? true)
+
+  const done = payload.done?.trim() || existing?.done || 'Session started'
+  const next = payload.next?.trim() || existing?.next || (mode === 'done' ? 'Waiting for next prompt' : 'In progress')
+  const branch = payload.branch?.trim() || existing?.branch
+
+  const run: AgentRun = {
+    id,
+    lane,
+    homeLane,
+    mode,
+    modeDetail,
+    app: payload.app?.trim() || existing?.app || app,
+    dir: payload.dir?.trim() ? dir : (existing?.dir || dir),
+    ...(branch ? { branch } : {}),
+    model: payload.model?.trim() || existing?.model || model,
+    origin,
+    originLabel,
+    done,
+    next,
+    blocking,
+    commitsToday,
+    authorOk,
+    startedAt: existing?.startedAt ?? now,
+    updatedAt: now,
+  }
+
+  ensureDir(getRunsDir())
+  atomicWriteFile(join(getRunsDir(), `${id}.json`), JSON.stringify(run, null, 2))
+
+  let summary: string
+  if (mode === 'question') {
+    summary = `Needs reply: ${blocking}`
+  }
+  else if (mode === 'done') {
+    summary = `Turn done: ${done}`
+  }
+  else if (existing && existing.lane === 'urgent') {
+    summary = `Resumed ${mode} in ${lane}: ${modeDetail}`
+  }
+  else if (existing && existing.mode !== mode) {
+    summary = `Switched to ${mode.toUpperCase()} (${modeDetail})`
+  }
+  else {
+    summary = `${modeDetail}: ${next}`
+  }
+
+  const event: IngestEvent = {
+    id: makeId('evt', now),
+    ts: now,
+    lane: run.lane,
+    mode: run.mode,
+    app: run.app,
+    model: run.model,
+    summary,
+  }
+  appendEvent(event)
+
+  return { run, event }
+}
+
+export function pruneExpiredCache(now = Date.now()): PruneResult {
+  const ttlMs = getTtlMs()
+  let prunedRuns = 0
+  let prunedEvents = 0
+  let prunedNotes = 0
+
+  const runsDir = getRunsDir()
+  if (existsSync(runsDir)) {
+    for (const file of readdirSync(runsDir)) {
+      if (!file.endsWith('.json'))
+        continue
+      const full = join(runsDir, file)
+      try {
+        const parsed = JSON.parse(readFileSync(full, 'utf8')) as AgentRun
+        const updatedAt = typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : 0
+        if (now - updatedAt > ttlMs) {
+          unlinkSync(full)
+          prunedRuns += 1
+        }
+      }
+      catch {
+        // Delete unparseable corrupt files older than TTL
+        try {
+          const stat = lstatSync(full)
+          if (now - stat.mtimeMs > ttlMs) {
+            unlinkSync(full)
+            prunedRuns += 1
+          }
+        }
+        catch {
+          // Already removed
+        }
+      }
+    }
+  }
+
+  const eventsFile = getEventsFile()
+  if (existsSync(eventsFile)) {
+    const existingEvents = readEvents()
+    const freshEvents = existingEvents.filter(e => now - e.ts <= ttlMs)
+    if (freshEvents.length !== existingEvents.length) {
+      prunedEvents = existingEvents.length - freshEvents.length
+      writeEvents(freshEvents)
+    }
+  }
+
+  const overseerFile = getOverseerFile()
+  if (existsSync(overseerFile)) {
+    const existingNotes = readOverseerNotes()
+    const freshNotes = existingNotes.filter(n => now - n.ts <= ttlMs)
+    if (freshNotes.length !== existingNotes.length) {
+      prunedNotes = existingNotes.length - freshNotes.length
+      atomicWriteFile(overseerFile, JSON.stringify(freshNotes, null, 2))
+    }
+  }
+
+  const throttleFile = getThrottleFile()
+  if (existsSync(throttleFile)) {
+    try {
+      const parsed = JSON.parse(readFileSync(throttleFile, 'utf8')) as ThrottleMap
+      const freshThrottle: ThrottleMap = {}
+      let removedThrottle = false
+      for (const [key, entry] of Object.entries(parsed)) {
+        if (entry && typeof entry.lastSentAt === 'number' && now - entry.lastSentAt <= ttlMs)
+          freshThrottle[key] = entry
+        else
+          removedThrottle = true
+      }
+      if (removedThrottle)
+        atomicWriteFile(throttleFile, JSON.stringify(freshThrottle, null, 2))
+    }
+    catch {
+      // Ignore throttle cleanup error
+    }
+  }
+
+  const changed = prunedRuns > 0 || prunedEvents > 0 || prunedNotes > 0
+  if (changed) {
+    lastPrunedAt = now
+    prunedTotal += prunedRuns + prunedEvents + prunedNotes
+  }
+
+  if (prunedRuns > 0) {
+    appendEvent({
+      id: makeId('prune', now),
+      ts: now,
+      lane: 'bg',
+      mode: 'done',
+      app: 'birdseye',
+      model: 'Cache Pruner',
+      summary: `Auto-pruned ${prunedRuns} expired agent card${prunedRuns === 1 ? '' : 's'} (>${getTtlMinutes()}m TTL)`,
+    })
+  }
+
+  return { prunedRuns, prunedEvents, prunedNotes, changed }
+}
+
+export function clearDiskCache(): CacheStats {
+  const cacheDir = getCacheDir()
+  if (existsSync(cacheDir)) {
+    for (const entry of readdirSync(cacheDir)) {
+      const full = join(cacheDir, entry)
+      try {
+        rmSync(full, { recursive: true, force: true })
+      }
+      catch {
+        // Ignore removal errors
+      }
+    }
+  }
+  ensureDir(getRunsDir())
+  return getCacheStats()
+}
+
+export function getBirdseyeState(rules: StandingRule[], now = Date.now()): BirdseyeState {
+  const runs = readRuns()
+  const events = readEvents()
+  const overseerNotes = readOverseerNotes()
+  const cache = getCacheStats()
+
+  let active = 0
+  let urgent = 0
+  let done = 0
+  const commitsByRepo = new Map<string, number>()
+
+  for (const run of runs) {
+    if (run.lane === 'done')
+      done += 1
+    else
+      active += 1
+
+    if (run.lane === 'urgent')
+      urgent += 1
+
+    const repoKey = run.dir || run.app
+    const prev = commitsByRepo.get(repoKey) ?? 0
+    if (run.commitsToday > prev)
+      commitsByRepo.set(repoKey, run.commitsToday)
+  }
+
+  let commitsToday = 0
+  for (const count of commitsByRepo.values())
+    commitsToday += count
+
+  return {
+    runs,
+    events,
+    overseerNotes,
+    rules,
+    cache,
+    totals: {
+      active,
+      urgent,
+      done,
+      commitsToday,
+    },
+    serverTime: now,
+  }
+}

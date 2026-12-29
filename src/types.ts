@@ -1,0 +1,143 @@
+export type BaseLane = 'bg' | 'semibg' | 'active'
+export type DisplayLane = BaseLane | 'urgent' | 'done'
+export type WorkMode = 'coding' | 'cli' | 'question' | 'done'
+export type TaskOrigin = 'chris' | 'self'
+export type OverseerLevel = 'info' | 'warn' | 'urgent' | 'done'
+export type RuleCategory = 'git' | 'commits' | 'stack' | 'workflow' | 'general'
+
+export interface AgentRun {
+  /** Stable key: explicit runId or `<appSlug>-<shortHash(dir + '|' + model)>` */
+  id: string
+  /** Current visual lane on the board */
+  lane: DisplayLane
+  /** Original lane assigned by /report bg|semibg|active; restored after a question is answered */
+  homeLane: BaseLane
+  /** Current busy/idle activity state */
+  mode: WorkMode
+  /** Short detail beside the mode icon (e.g. "router/middleware", "bun test + build", "Waiting on your reply") */
+  modeDetail: string
+  /** Repo or app name (e.g. "postline", "mapshq", "stacks") */
+  app: string
+  /** Shortened directory path (e.g. "~/Documents/Projects/postline") */
+  dir: string
+  /** Git branch if inside a repo */
+  branch?: string
+  /** Reporting model label (e.g. "Claude Opus", "Antigravity Neon", "Codex", "Gemini Flash") */
+  model: string
+  /** Who initiated the priority */
+  origin: TaskOrigin
+  /** Optional display badge (e.g. "Chris P1", "Chris HQ", "Self") */
+  originLabel: string
+  /** Standard 3-row turn report */
+  done: string
+  next: string
+  blocking: string | null
+  /** Auto-detected or supplied git commit count today for this repo */
+  commitsToday: number
+  /** Verified git identity (true when commits match glennmichael123 <gtorregosa@gmail.com>) */
+  authorOk: boolean
+  /** Epoch milliseconds for fast TTL math */
+  startedAt: number
+  updatedAt: number
+}
+
+export interface IngestEvent {
+  id: string
+  ts: number
+  lane: DisplayLane
+  mode: WorkMode
+  app: string
+  model: string
+  summary: string
+}
+
+export interface OverseerNote {
+  id: string
+  ts: number
+  level: OverseerLevel
+  author: string
+  title: string
+  body: string
+}
+
+export interface StandingRule {
+  id: string
+  text: string
+  category: RuleCategory
+  createdAt: number
+}
+
+export interface CacheStats {
+  /** Exact disk usage in bytes under ~/.cache/birdseye (NOT RAM) */
+  bytes: number
+  /** Human-readable label (e.g. "12.4 KB") */
+  formatted: string
+  fileCount: number
+  ttlMinutes: number
+  lastPrunedAt: number | null
+  prunedTotal: number
+}
+
+export interface BirdseyeTotals {
+  active: number
+  urgent: number
+  done: number
+  commitsToday: number
+}
+
+export interface BirdseyeState {
+  runs: AgentRun[]
+  events: IngestEvent[]
+  overseerNotes: OverseerNote[]
+  rules: StandingRule[]
+  cache: CacheStats
+  totals: BirdseyeTotals
+  serverTime: number
+}
+
+export interface ReportPayload {
+  id?: string
+  runId?: string
+  lane?: DisplayLane
+  mode?: WorkMode
+  modeDetail?: string
+  detail?: string
+  app?: string
+  dir?: string
+  branch?: string
+  model?: string
+  origin?: TaskOrigin
+  originLabel?: string
+  done?: string
+  next?: string
+  blocking?: string | null
+  commitsToday?: number
+  authorOk?: boolean
+}
+
+export interface OverseerNotePayload {
+  level?: OverseerLevel
+  author?: string
+  title: string
+  body: string
+}
+
+export interface CreateRulePayload {
+  text: string
+  category?: RuleCategory
+}
+
+export interface ThrottleEntry {
+  lastSentAt: number
+  lastLane: DisplayLane
+  lastMode: WorkMode
+}
+
+export type ThrottleMap = Record<string, ThrottleEntry>
+
+export interface PruneResult {
+  prunedRuns: number
+  prunedEvents: number
+  prunedNotes: number
+  changed: boolean
+}
