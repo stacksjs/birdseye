@@ -54,7 +54,7 @@ birdseye daemon uninstall
 ## CLI Reference
 
 ```bash
-# Start HTTP + SSE server and 30m auto-pruner
+# Start HTTP + SSE server and 8h log/note pruner (session cards persist until /unreport)
 birdseye serve [--port 4199]
 
 # Send one-way agent report (15s throttle, auto-bypasses on lane/mode switch, question, done, or --force)

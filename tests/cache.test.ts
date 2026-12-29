@@ -446,6 +446,66 @@ describe('Zero-button lane and mode state machine', () => {
     // Preserves the 4 commits from the retired done card
     expect(getBirdseyeState(listRules(), t0 + 3_000).totals.commitsToday).toBe(4)
   })
+
+  it('keeps card identity stable across model-family variants and allows genuine done turns', () => {
+    const t0 = 1_700_000_700_000
+
+    const first = applyReport({
+      lane: 'semibg',
+      mode: 'done',
+      app: 'craft',
+      dir: '~/Documents/Projects/craft',
+      model: 'Antigravity Neon',
+      done: 'Shipped Craft 0.0.616',
+      next: 'Waiting for next prompt',
+    }, t0)
+
+    // Same repo + shorter family name ("Antigravity") should reuse the exact same card and keep specific model name
+    const second = applyReport({
+      lane: 'semibg',
+      mode: 'done',
+      app: 'craft',
+      dir: '~/Documents/Projects/craft',
+      model: 'Antigravity',
+      done: 'Polished tab bar drag',
+      next: 'Testing on iOS when you reply',
+    }, t0 + 60_000)
+
+    expect(second.run.id).toBe(first.run.id)
+    expect(second.run.startedAt).toBe(t0)
+    expect(second.run.model).toBe('Antigravity Neon')
+    expect(second.run.lane).toBe('done')
+    expect(second.run.mode).toBe('done')
+    expect(readRuns().filter(r => r.app === 'craft').length).toBe(1)
+
+    // A genuinely different provider in the same repo remains its own separate card
+    const claude = applyReport({
+      lane: 'active',
+      mode: 'coding',
+      app: 'craft',
+      dir: '~/Documents/Projects/craft',
+      model: 'Claude Opus',
+      done: 'Reviewing Swift bridge',
+      next: 'Check macOS tray',
+    }, t0 + 120_000)
+
+    expect(claude.run.id).not.toBe(first.run.id)
+    // First provider's Done card must NOT be deleted when a different provider starts coding in the same repo
+    expect(readRuns().filter(r => r.app === 'craft').length).toBe(2)
+
+    // Both providers coexist cleanly in Done
+    applyReport({
+      lane: 'active',
+      mode: 'done',
+      app: 'craft',
+      dir: '~/Documents/Projects/craft',
+      model: 'Claude Opus',
+      done: 'Finished review',
+      next: 'Waiting for next prompt',
+    }, t0 + 180_000)
+
+    expect(readRuns().filter(r => r.app === 'craft' && r.lane === 'done').length).toBe(2)
+  })
 })
 
 describe('8-hour cache pruner and persistent standing rules', () => {

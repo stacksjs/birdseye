@@ -141,8 +141,10 @@ const htmlColorModeAttr = forcedColorMode || ''
     const board = state(initialState)
     const connected = state(true)
     const clockNow = state(Date.now())
-    const selectedLane = state(pickDefaultLane(initialState.runs || []))
-    const userPinnedLane = state(false)
+    const savedLane = useLocalStorage('birdseye-selected-lane', '')
+    const hasSavedLane = STATUS_ORDER.includes(savedLane())
+    const selectedLane = state(hasSavedLane ? savedLane() : pickDefaultLane(initialState.runs || []))
+    const userPinnedLane = state(hasSavedLane)
     const sidebarOpen = state(false)
     const sidebarTab = state('overseer')
     const promptRunId = state('')
@@ -209,6 +211,7 @@ const htmlColorModeAttr = forcedColorMode || ''
       if (STATUS_ORDER.includes(lane)) {
         userPinnedLane.set(true)
         selectedLane.set(lane)
+        savedLane.set(lane)
       }
     }
 

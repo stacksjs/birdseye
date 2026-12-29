@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resetPruneMeta } from '../src/cache'
+import { readRuns, resetPruneMeta } from '../src/cache'
 import { formatStateSummary, parseCliArgs, runCli, shouldThrottleReport } from '../src/cli'
 import { extractRepoNameFromRemote, inspectGitWorkspace } from '../src/git'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
@@ -212,7 +212,9 @@ describe('CLI end-to-end report throttling and fail-open behavior', () => {
     )
 
     expect(proc.exitCode).toBe(0)
-    expect(proc.stderr.toString()).toContain('server not running on 127.0.0.1:1 (skipped)')
+    expect(proc.stderr.toString()).toContain('server not running on 127.0.0.1:1 (saved locally)')
+    const persisted = readRuns()
+    expect(persisted.some(r => r.app === 'offline-app' && r.model === 'Codex')).toBe(true)
   })
 
   it('throttles duplicate same-mode reports and bypasses immediately on mode switch, question, done, and force', async () => {
@@ -652,6 +654,15 @@ describe('Git workspace inspector', () => {
       GIT_COMMITTER_NAME: 'glennmichael123',
       GIT_COMMITTER_EMAIL: 'gtorregosa@gmail.com',
     })
+
+    // Reporting from a nested subdirectory resolves to the canonical git repo root
+    const nestedDir = join(repoDir, 'packages', 'core')
+    mkdirSync(nestedDir, { recursive: true })
+    const nestedInfo = inspectGitWorkspace(nestedDir)
+    const rootInfo = inspectGitWorkspace(repoDir)
+    expect(nestedInfo.isRepo).toBe(true)
+    expect(nestedInfo.dir).toBe(rootInfo.dir)
+    expect(nestedInfo.app).toBe('sample-app')
 
     const okInfo = inspectGitWorkspace(repoDir)
     expect(okInfo.isRepo).toBe(true)

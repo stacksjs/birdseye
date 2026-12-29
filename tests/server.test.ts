@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resetPruneMeta } from '../src/cache'
+import { applyReport, resetPruneMeta } from '../src/cache'
 import { formatLocalDateKey, writeGitHubCommitsSnapshot } from '../src/github'
 import { createBirdseyeServer, type BirdseyeServerHandle } from '../src/server'
 
@@ -399,5 +399,47 @@ describe('Birdseye realtime SSE stream', () => {
     await reader.cancel().catch(() => {})
     await new Promise(resolve => setTimeout(resolve, 40))
     expect(serverHandle.sseHub.clientCount()).toBe(0)
+  })
+
+  it('broadcasts SSE state automatically when a card is persisted directly to disk', async () => {
+    serverHandle = createBirdseyeServer({
+      port: 0,
+      pruneIntervalMs: 0,
+      keepaliveMs: 0,
+      watchDisk: true,
+      diskSyncIntervalMs: 80,
+    })
+
+    const abortController = new AbortController()
+    const streamRes = await fetch(`${serverHandle.url}/api/stream`, {
+      signal: abortController.signal,
+    })
+    expect(streamRes.status).toBe(200)
+    const reader = streamRes.body!.getReader()
+
+    const initial = await readSseUntil(reader, events => events.length >= 1)
+    expect(JSON.parse(initial.events[0]!.data).runs.length).toBe(0)
+
+    // Simulate CLI local-disk fallback write bypassing HTTP POST
+    applyReport({
+      lane: 'semibg',
+      mode: 'done',
+      app: 'craft',
+      dir: '~/Documents/Projects/craft',
+      model: 'Antigravity Neon',
+      done: 'Persisted offline during restart',
+      next: 'Waiting for next prompt',
+    })
+
+    const afterDiskWrite = await readSseUntil(
+      reader,
+      events => events.some(e => e.event === 'state' && JSON.parse(e.data).runs.some((r: { app: string }) => r.app === 'craft')),
+      3000,
+    )
+    const statePayload = JSON.parse(afterDiskWrite.events[afterDiskWrite.events.length - 1]!.data)
+    expect(statePayload.runs.some((r: { app: string, lane: string }) => r.app === 'craft' && r.lane === 'done')).toBe(true)
+
+    abortController.abort()
+    await reader.cancel().catch(() => {})
   })
 })
